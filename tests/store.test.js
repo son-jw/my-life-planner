@@ -19,3 +19,54 @@ test('demo CRUD persistence and goal unlink',async()=>{const mem=memory(),s=new 
 test('cloud login, access check, pagination, update strips owner, logout',async()=>{const calls=[];const token={access_token:'jwt',refresh_token:'refresh',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'u',email:'u@example.com'}};const s=new CloudStore(cfg,memory(),async(url,opt)=>{calls.push([url,opt]);if(url.includes('grant_type=password'))return reply(token);if(url.includes('mlp_check_access'))return reply(true);if(url.includes('/logout'))return reply(null,204);if(opt.method==='PATCH')return reply([{id:'t',title:'new'}]);if(url.includes('/tasks?')&&url.includes('offset=0'))return reply(Array.from({length:500},(_,i)=>({id:i})));if(url.includes('/tasks?')&&url.includes('offset=500'))return reply([{id:500}]);return reply([]);});await s.login('u@example.com','pw');assert.equal((await s.load()).tasks.length,501);await s.save('tasks',{id:'t',user_id:'evil',created_at:'old',title:'new'});const patch=calls.find(x=>x[1].method==='PATCH');assert.deepEqual(JSON.parse(patch[1].body),{title:'new'});assert.equal(patch[1].headers.Authorization,'Bearer jwt');await s.logout();assert.equal(s.session,null);});
 test('cloud denies unlisted account',async()=>{const s=new CloudStore(cfg,memory(),async(url)=>url.includes('grant_type')?reply({access_token:'x',refresh_token:'y',expires_at:9999999999,user:{id:'u'}}):reply(false));await s.login('a','b');await assert.rejects(()=>s.load(),/허용된 개인 계정/);});
 test('concurrent refresh uses one request',async()=>{let n=0;const s=new CloudStore(cfg,memory(),async(url)=>{if(url.includes('refresh_token')){n++;return reply({access_token:'new',refresh_token:'next',expires_at:9999999999,user:{id:'u'}});}return reply({access_token:'old',refresh_token:'old',expires_at:1,user:{id:'u'}});});await s.login('a','b');assert.deepEqual(await Promise.all([s.token(),s.token(),s.token()]),['new','new','new']);assert.equal(n,1);});
+
+test('signup sends credentials only to Auth and waits for email confirmation',async()=>{
+  const mem=memory(),calls=[];
+  const s=new CloudStore(cfg,mem,async(url,options)=>{calls.push([url,options]);return reply({id:'new-user'});});
+  assert.deepEqual(await s.signUp(' new@example.com ','password123'),{requiresEmailConfirmation:true});
+  assert.equal(calls.length,1);
+  assert.equal(calls[0][0],cfg.supabaseUrl+'/auth/v1/signup');
+  assert.equal(calls[0][1].method,'POST');
+  assert.deepEqual(JSON.parse(calls[0][1].body),{email:'new@example.com',password:'password123'});
+  assert.equal(calls[0][1].headers.Authorization,undefined);
+  assert.equal(s.session,null);
+  assert.equal(mem.getItem(s.sessionKey),null);
+});
+
+test('signup without email confirmation still requires an explicit login',async()=>{
+  const mem=memory();
+  const s=new CloudStore(cfg,mem,async()=>reply({user:{id:'new-user'},access_token:'signup-token',refresh_token:'signup-refresh'}));
+  assert.deepEqual(await s.signUp('new@example.com','password123'),{requiresEmailConfirmation:false});
+  assert.equal(s.user,null);
+  assert.equal(mem.getItem(s.sessionKey),null);
+});
+
+test('signup rejects invalid input without sending a request and exposes Auth error codes',async()=>{
+  let calls=0;
+  const s=new CloudStore(cfg,memory(),async()=>{calls++;return reply({msg:'Signups disabled',error_code:'signup_disabled'},422);});
+  await assert.rejects(()=>s.signUp('invalid','password123'),/이메일/);
+  await assert.rejects(()=>s.signUp('new@example.com','short'),/8자/);
+  assert.equal(calls,0);
+  await assert.rejects(()=>s.signUp('new@example.com','password123'),error=>error.code==='signup_disabled'&&error.status===422);
+  assert.equal(s.session,null);
+});
+
+test('confirmation link verifies the token without storing it as a session',async()=>{
+  const mem=memory();
+  const s=new CloudStore(cfg,mem,async(url,options)=>{
+    assert.equal(url,cfg.supabaseUrl+'/auth/v1/user');
+    assert.equal(options.headers.Authorization,'Bearer email-link-token');
+    return reply({id:'new-user',email_confirmed_at:'2026-12-10T00:00:00Z'});
+  });
+  await s.confirmEmail('email-link-token');
+  assert.equal(s.session,null);
+  assert.equal(mem.getItem(s.sessionKey),null);
+});
+
+test('unconfirmed email links and invalid signup responses fail clearly',async()=>{
+  const s=new CloudStore(cfg,memory(),async()=>reply({id:'new-user'}));
+  await assert.rejects(()=>s.confirmEmail('unconfirmed-token'),/인증이 완료되지/);
+  await assert.rejects(()=>s.confirmEmail(''),/인증 링크/);
+  const invalid=new CloudStore(cfg,memory(),async()=>reply({}));
+  await assert.rejects(()=>invalid.signUp('new@example.com','password123'),/회원가입 응답/);
+});

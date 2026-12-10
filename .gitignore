@@ -9,6 +9,7 @@ my-life-planner-*.json
 
 # Local Supabase account settings (keep the example in Git)
 /supabase/allow-owner.sql
+/supabase/verify-rls.sql
 /supabase/.temp/
 
 # Keep real Supabase project configuration local; commit only examples

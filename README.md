@@ -20,10 +20,10 @@ npm start
 
 ## 2. 실제 Supabase 계정으로 사용
 
-- Supabase 프로젝트 생성 → SQL Editor에서 `supabase/schema.sql` 실행(새 프로젝트, PostgreSQL 15+).
-- Authentication > Users에서 본인 계정을 생성하고 이메일을 확인 처리합니다.
-- `supabase/allow-owner.example.sql`을 `supabase/allow-owner.sql`로 복사하고 이메일을 자신의 이메일로 변경한 후 SQL Editor에서 실행합니다. 로컬 `allow-owner.sql`은 Git에서 제외됩니다.
-- Authentication 설정의 신규 회원가입 및 anonymous sign-in을 끕니다.
+- Supabase 프로젝트 생성 → SQL Editor에서 `supabase/schema.sql` 실행(새 프로젝트, PostgreSQL 15+). 이미 생성한 테이블에는 재실행하지 않습니다.
+- SQL Editor에서 `supabase/migrations/202612100001_verified_signup.sql`을 실행합니다. 기존 프로젝트에도 이 마이그레이션을 적용하며, 기존 일기와 소유자별 RLS는 유지됩니다.
+- Authentication에서 이메일 로그인, 신규 회원가입, 이메일 확인을 켜고 anonymous sign-in은 끕니다. 사이트에서 회원가입하고 이메일 인증 후 로그인합니다.
+- 인증된 이메일 계정은 자동 등록되며 각자 본인 기록만 읽고 쓸 수 있습니다. 기존 `allow-owner.example.sql`은 이전 개인 계정 방식의 참고용이며 새 회원가입 방식에서는 수동 등록이 필요하지 않습니다.
 - 로컬에서는 `site/src/config.example.js`를 `site/src/config.js`로 복사하고 프로젝트 URL과 **publishable key**를 입력합니다. 실제 설정 파일은 Git에서 제외됩니다. GitHub Pages는 Actions의 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` 변수를 사용합니다. `service_role` 또는 `sb_secret_` 키를 절대 넣지 마세요.
 - 더 자세한 배포 절차는 [배포 가이드](docs/DEPLOY_GUIDE.md)를 참고하세요.
 
@@ -31,7 +31,7 @@ npm start
 
 | 제공 기능 (v0.1) | 상세 |
 |---|---|
-| 로그인 | 이메일/비밀번호, 단일 사용자 허용 목록, 세션 복원 및 로그아웃 |
+| 계정 | 이메일/비밀번호 회원가입, 이메일 인증, 인증 계정 자동 등록, 사용자별 데이터 분리, 세션 복원 및 로그아웃 |
 | 홈 | 오늘 할 일, 올해 목표 평균, 다음 일정 D-Day, 기분, 습관 |
 | 일기 | 날짜별 제목/본문/감사/내일 다짐, 12종 감정 스티커, 수정·삭제 |
 | 캘린더 | 연/월/주/일 조회, 일정 CRUD, 날짜별 일기 및 할 일 연결 |

@@ -1,0 +1,166 @@
+"""Signup UI regression with mocked Auth responses; no real account or email is created.
+
+Install Playwright and a browser, then run python tests/signup_browser_test.py.
+MLP_CHROMIUM can point to an existing Chrome/Chromium executable.
+"""
+import json
+import os
+import pathlib
+import socket
+import subprocess
+import time
+import urllib.request
+
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+base = f"http://127.0.0.1:{port}"
+server = subprocess.Popen(
+    ["node", "scripts/serve.js"], cwd=ROOT,
+    env={**os.environ, "PORT": str(port)},
+    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+)
+try:
+    for attempt in range(50):
+        try:
+            urllib.request.urlopen(base, timeout=1).close()
+            break
+        except OSError:
+            if attempt == 49:
+                raise
+            time.sleep(0.1)
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            headless=True, executable_path=os.environ.get("MLP_CHROMIUM") or None,
+        )
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        errors, calls, pending = [], [], []
+        state = {"mode": "confirmation", "allowed": False, "hold": False}
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/src/config.js", lambda route: route.fulfill(
+            content_type="text/javascript",
+            body="export const config={supabaseUrl:'https://signup-test.supabase.co',supabaseKey:'sb_publishable_test'};",
+        ))
+
+        def respond(route, body, status=200):
+            route.fulfill(status=status, content_type="application/json",
+                          headers={"Access-Control-Allow-Origin": "*"}, body=json.dumps(body))
+
+        def auth(route):
+            request = route.request
+            calls.append(request.url)
+            if request.url.endswith("/signup"):
+                assert request.post_data_json == {"email": "new@example.com", "password": "password123"}
+                if state["hold"]:
+                    pending.append(route)
+                elif state["mode"] == "disabled":
+                    respond(route, {"msg": "Signups disabled", "error_code": "signup_disabled"}, 422)
+                elif state["mode"] == "immediate":
+                    respond(route, {"user": {"id": "new-user"}, "access_token": "new-token", "refresh_token": "new-refresh"})
+                else:
+                    respond(route, {"id": "new-user"})
+            elif "/token?" in request.url:
+                respond(route, {"user": {"id": "new-user", "email": "new@example.com"},
+                                "access_token": "login-token", "refresh_token": "login-refresh", "expires_in": 3600})
+            elif request.url.endswith("/user"):
+                assert request.headers["authorization"] == "Bearer email-link-token"
+                respond(route, {"id": "new-user", "email_confirmed_at": "2026-12-10T00:00:00Z"})
+            elif request.url.endswith("/mlp_check_access"):
+                respond(route, state["allowed"])
+            else:
+                respond(route, [])
+
+        page.route("https://signup-test.supabase.co/**", auth)
+
+        def open_signup():
+            page.locator('[data-action="auth-signup"]').click()
+            expect(page.locator("#signup-form")).to_be_visible()
+
+        def fill_signup(confirm="password123"):
+            page.locator('#signup-form [name="email"]').fill("new@example.com")
+            page.locator('#signup-form [name="password"]').fill("password123")
+            page.locator('#signup-form [name="passwordConfirm"]').fill(confirm)
+
+        def no_saved_session():
+            assert page.evaluate("Object.keys(sessionStorage).every(key=>!key.startsWith('mlp.auth.'))")
+
+        page.goto(base)
+        expect(page.locator("#login-form")).to_be_visible()
+        open_signup()
+        page.locator('[data-action="theme"]').click()
+        expect(page.locator("#signup-form")).to_be_visible()
+        fill_signup("different-password")
+        page.locator('#signup-form button[type="submit"]').click()
+        expect(page.locator("[data-auth-error]")).to_contain_text("비밀번호가 일치하지 않습니다")
+        assert not calls
+
+        state["mode"] = "disabled"
+        fill_signup()
+        page.locator('#signup-form button[type="submit"]').click()
+        expect(page.locator("[data-auth-error]")).to_contain_text("회원가입이 비활성화")
+        expect(page.locator('#signup-form button[type="submit"]')).to_be_enabled()
+        expect(page.locator('#signup-form [name="email"]')).to_have_value("new@example.com")
+
+        state.update(mode="confirmation", hold=True)
+        before = len(calls)
+        page.locator("#signup-form").evaluate("form=>{form.requestSubmit();form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));}")
+        expect(page.locator('#signup-form button[type="submit"]')).to_be_disabled()
+        page.wait_for_function("document.querySelector('#signup-form button[type=submit]').disabled")
+        for _ in range(20):
+            if pending:
+                break
+            page.wait_for_timeout(50)
+        assert len(pending) == 1 and len(calls) == before + 1
+        respond(pending.pop(), {"id": "new-user"})
+        state["hold"] = False
+        expect(page.locator("#login-form")).to_be_visible()
+        expect(page.locator('[role="status"].notice')).to_contain_text("이메일의 인증 링크")
+        expect(page.locator('#login-form [name="email"]')).to_have_value("new@example.com")
+        expect(page.locator('#login-form [name="password"]')).to_have_value("")
+        no_saved_session()
+
+        page.goto("about:blank")
+        page.goto(base + "/#access_token=email-link-token&refresh_token=link-refresh&type=signup")
+        expect(page.locator('[role="status"].notice')).to_contain_text("이메일 인증을 완료")
+        assert page.evaluate("location.hash") == ""
+        no_saved_session()
+        page.locator('#login-form [name="email"]').fill("new@example.com")
+        page.locator('#login-form [name="password"]').fill("password123")
+        page.locator('#login-form button[type="submit"]').click()
+        expect(page.locator('[role="status"].notice')).to_contain_text("계정 사용 준비가 완료되지 않았습니다")
+        no_saved_session()
+
+        state["allowed"] = True
+        page.locator('#login-form [name="email"]').fill("new@example.com")
+        page.locator('#login-form [name="password"]').fill("password123")
+        page.locator('#login-form button[type="submit"]').click()
+        expect(page.locator(".shell")).to_be_visible()
+        page.locator('[data-action="logout"]').click()
+        expect(page.locator("#login-form")).to_be_visible()
+        state["mode"] = "immediate"
+        open_signup()
+        fill_signup()
+        page.locator('#signup-form button[type="submit"]').click()
+        expect(page.locator('[role="status"].notice')).to_contain_text("회원가입이 완료")
+        no_saved_session()
+
+        page.goto("about:blank")
+        page.goto(base + "/#error=access_denied&error_description=expired")
+        expect(page.locator('[role="status"].notice')).to_contain_text("인증 링크가 만료")
+        assert page.evaluate("location.hash") == ""
+        page.set_viewport_size({"width": 390, "height": 844})
+        open_signup()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        (ROOT / "playwright-report").mkdir(exist_ok=True)
+        page.screenshot(path=str(ROOT / "playwright-report/signup-mobile.png"), full_page=True)
+        assert not errors, errors
+        browser.close()
+        print("PASS: signup UI, validation, error retry, duplicate submit, confirmation callback, access gate, login, mobile")
+finally:
+    server.terminate()
+    server.wait(timeout=10)
