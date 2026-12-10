@@ -5,7 +5,7 @@
 1. https://supabase.com/dashboard 접속 → New project. DB 비밀번호는 안전하게 보관.
 2. 신규 프로젝트 SQL Editor에서 `supabase/schema.sql` 전체를 한 번 실행. 기존 동일 테이블이 있다면 실행하지 말고 별도 프로젝트 또는 마이그레이션 검토. PostgreSQL 15 이상 필요(복합 FK의 부분 SET NULL 사용).
 3. Authentication → Users → Add user → Create user. 본인 이메일과 강한 비밀번호를 설정하고 이메일 확인을 완료. UI 이름은 변경될 수 있습니다.
-4. `supabase/allow-owner.sql`의 `REPLACE_WITH_YOUR_EMAIL@example.com`을 본인 이메일로 바꾸고 SQL Editor에서 실행. 출력된 사용자가 본인 하나뿐인지 확인합니다. 이 파일 수정본은 개인정보이므로 커밋하지 마세요.
+4. `supabase/allow-owner.example.sql`을 `supabase/allow-owner.sql`로 복사한 뒤 `REPLACE_WITH_YOUR_EMAIL@example.com`을 본인 이메일로 바꾸고 SQL Editor에서 실행. 출력된 사용자가 본인 하나뿐인지 확인합니다. 로컬 `allow-owner.sql`은 `.gitignore`로 제외하며, 예제 파일에는 실제 이메일을 넣지 마세요.
 5. Authentication 설정에서 일반 사용자 회원가입, 익명 로그인 사용 안 함. 이메일/비밀번호 제공자는 활성화.
 6. Project Settings → API Keys 또는 Connect 메뉴에서 Project URL (`https://<project-ref>.supabase.co`) 및 publishable key (`sb_publishable_...`) 확인. 레거시 anon JWT도 지원합니다. secret/service_role 키 절대 사용 금지.
 7. SQL Editor에서 필요시 `supabase/verify-rls.sql`을 별도 두 테스트 계정으로 실행. 한 명은 allowlist에 포함되고 다른 계정은 포함되지 않아야 합니다. 테스트 완료 후 다른 계정을 삭제합니다. 이 SQL은 롤백합니다.
@@ -46,6 +46,9 @@ git push -u origin main
 ```
 
 3. Settings → Secrets and variables → Actions → Variables에 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`를 등록합니다. 공개 키만 사용합니다. 로컬 `config.js`를 설정했다면 변수를 생략할 수도 있습니다. 하나만 설정하면 빌드는 실패합니다.
+   - **New repository variable**로 두 값을 각각 등록합니다. 현재 워크플로는 `vars`를 읽으므로 Secrets 또는 `github-pages` Environment에만 등록한 값은 build 작업에서 읽지 못합니다.
+   - `.env.example`은 예제이며 자동으로 로드되지 않습니다. 여기에 값을 넣거나 Supabase에서 계정을 생성하는 것만으로 배포 사이트의 연결 설정이 채워지지는 않습니다.
+   - 변수 변경 후에는 아래 Run workflow로 새 빌드와 배포를 실행해야 사이트에 반영됩니다.
 4. Settings → Pages → Build and deployment → Source: GitHub Actions 선택.
 5. Actions → Test and deploy My Life Planner → Run workflow (또는 main push). 테스트 통과 후 `dist/`만 배포합니다.
 6. `https://YOUR_ACCOUNT.github.io/my-life-planner/` 접속. 상대 경로 및 hash routing을 사용해 하위 경로에서도 작동합니다.
