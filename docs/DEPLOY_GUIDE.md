@@ -13,7 +13,7 @@
 
 ## B. 로컬 사용 (Node.js 20+)
 
-`site/src/config.js`를 다음과 같이 편집합니다. 이 값들은 클라이언트 공개용입니다.
+`site/src/config.example.js`를 `site/src/config.js`로 복사한 뒤 다음과 같이 편집합니다. 실제 `config.js`는 Git에서 제외됩니다. 설정 파일이 없으면 로컬 서버와 빌드는 빈 예제 설정을 사용해 체험 모드를 제공합니다. 이 값들은 클라이언트 공개용입니다.
 
 ```js
 export const config = Object.freeze({
@@ -45,7 +45,7 @@ git remote add origin https://github.com/YOUR_ACCOUNT/my-life-planner.git
 git push -u origin main
 ```
 
-3. Settings → Secrets and variables → Actions → Variables에 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`를 등록합니다. 공개 키만 사용합니다. 로컬 `config.js`를 설정했다면 변수를 생략할 수도 있습니다. 하나만 설정하면 빌드는 실패합니다.
+3. Settings → Secrets and variables → Actions → Variables에 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`를 등록합니다. 공개 키만 사용합니다. 로컬 `config.js`는 Git에 올라가지 않으므로 Pages 배포에서는 두 변수를 모두 등록해야 합니다. 하나만 설정하면 빌드는 실패합니다.
    - **New repository variable**로 두 값을 각각 등록합니다. 현재 워크플로는 `vars`를 읽으므로 Secrets 또는 `github-pages` Environment에만 등록한 값은 build 작업에서 읽지 못합니다.
    - `.env.example`은 예제이며 자동으로 로드되지 않습니다. 여기에 값을 넣거나 Supabase에서 계정을 생성하는 것만으로 배포 사이트의 연결 설정이 채워지지는 않습니다.
    - 변수 변경 후에는 아래 Run workflow로 새 빌드와 배포를 실행해야 사이트에 반영됩니다.

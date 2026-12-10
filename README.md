@@ -24,7 +24,7 @@ npm start
 - Authentication > Users에서 본인 계정을 생성하고 이메일을 확인 처리합니다.
 - `supabase/allow-owner.example.sql`을 `supabase/allow-owner.sql`로 복사하고 이메일을 자신의 이메일로 변경한 후 SQL Editor에서 실행합니다. 로컬 `allow-owner.sql`은 Git에서 제외됩니다.
 - Authentication 설정의 신규 회원가입 및 anonymous sign-in을 끕니다.
-- `site/src/config.js`에 프로젝트 URL과 **publishable key**를 입력하고 다시 접속합니다. `service_role` 또는 `sb_secret_` 키를 절대 넣지 마세요.
+- 로컬에서는 `site/src/config.example.js`를 `site/src/config.js`로 복사하고 프로젝트 URL과 **publishable key**를 입력합니다. 실제 설정 파일은 Git에서 제외됩니다. GitHub Pages는 Actions의 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` 변수를 사용합니다. `service_role` 또는 `sb_secret_` 키를 절대 넣지 마세요.
 - 더 자세한 배포 절차는 [배포 가이드](docs/DEPLOY_GUIDE.md)를 참고하세요.
 
 ## 3. 기능 범위
