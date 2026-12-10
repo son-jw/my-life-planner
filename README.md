@@ -1,2 +1,66 @@
-# my-life-planner
-20년 다이어리
+# My Life Planner — v0.1.0
+
+프랭클린 플래너 방식의 개인용 성장 다이어리. 2027년부터 기록하되 연도 제한 없이 사용합니다.
+
+## 1. 즉시 체험 (Windows 11)
+
+1. ZIP을 풀고 `my-life-planner` 폴더를 VS Code에서 엽니다.
+2. Node.js 20 이상(22 LTS 권장)이 설치되어 있는지 확인합니다: `node -v`.
+3. 터미널에서 다음 명령을 실행합니다. npm install은 필요하지 않습니다.
+
+```powershell
+npm test
+npm start
+```
+
+4. 브라우저에서 `http://127.0.0.1:8080` 을 열고 **체험 모드 시작**을 선택합니다. 포트가 사용 중이면 PowerShell에서 `$env:PORT='8765'; npm start` 로 실행합니다.
+5. 체험 데이터는 localStorage에 저장됩니다. 실제 개인정보는 입력하지 마세요. 체험 모드는 Supabase와 완전히 분리되며 자동 이전되지 않습니다.
+
+`start.cmd`를 더블클릭해도 됩니다. HTML 파일을 직접 더블클릭하는 file:// 실행 방식은 ES modules 때문에 지원하지 않습니다.
+
+## 2. 실제 Supabase 계정으로 사용
+
+- Supabase 프로젝트 생성 → SQL Editor에서 `supabase/schema.sql` 실행(새 프로젝트, PostgreSQL 15+).
+- Authentication > Users에서 본인 계정을 생성하고 이메일을 확인 처리합니다.
+- `supabase/allow-owner.sql`의 이메일을 자신의 이메일로 변경한 후 SQL Editor에서 실행합니다.
+- Authentication 설정의 신규 회원가입 및 anonymous sign-in을 끕니다.
+- `site/src/config.js`에 프로젝트 URL과 **publishable key**를 입력하고 다시 접속합니다. `service_role` 또는 `sb_secret_` 키를 절대 넣지 마세요.
+- 더 자세한 배포 절차는 [배포 가이드](docs/DEPLOY_GUIDE.md)를 참고하세요.
+
+## 3. 기능 범위
+
+| 제공 기능 (v0.1) | 상세 |
+|---|---|
+| 로그인 | 이메일/비밀번호, 단일 사용자 허용 목록, 세션 복원 및 로그아웃 |
+| 홈 | 오늘 할 일, 올해 목표 평균, 다음 일정 D-Day, 기분, 습관 |
+| 일기 | 날짜별 제목/본문/감사/내일 다짐, 12종 감정 스티커, 수정·삭제 |
+| 캘린더 | 연/월/주/일 조회, 일정 CRUD, 날짜별 일기 및 할 일 연결 |
+| 투두 | ABC 및 순서, 마감일, 목표 연결, 완료/미완료 필터, 수정·삭제 |
+| 성장 목표 | 목표 분류, 기간, 수동 또는 연결 과제 기반 진행률 |
+| 습관 | 활성/중지, 시작일, 주간 실천, 기록 취소 |
+| 회고 | 월별 할 일 완료율, 일기/습관 횟수, 감정 통계 |
+| 설정 | 다크/라이트 모드, JSON 내보내기, 체험 데이터 초기화 |
+
+**후속 버전:** 커리어/학력/자격, 가계부/예산/자산/저축, 여행, 사진 갤러리, 사용자 정의 게시판, 이력서/자기소개서 및 AI, 계층형 목표/프로젝트, 자동 반복/이월, 자유 스티커 배치, 주·연간 회고 작성, 자동 복원, 오프라인 PWA. 현재는 웹 앱 manifest만 제공하며 서비스 워커 및 오프라인 동기화는 없습니다. 모든 기능을 개발한 완성판이 아닙니다.
+
+## 4. 구조
+
+```text
+my-life-planner/
+  site/                  정적 사이트 (그대로 배포 가능)
+    index.html
+    src/                 app.js 화면/이벤트, core.js 계산, store.js 저장, config.js 설정
+    assets/              CSS와 자체 제작 SVG 고양이 12종
+  supabase/              스키마, 허용 사용자 설정, RLS 확인 SQL
+  scripts/               로컬 HTTP 서버 / 배포 빌드
+  tests/                 Node 테스트, 선택적 Playwright 브라우저 테스트
+  docs/                  배포, 사용, 설계, 검증, 확장 계획
+  .github/workflows/     GitHub Pages 자동 빌드 및 배포
+```
+
+## 5. 주의사항 / 설계 변경
+
+- 승인된 MVP 범위에 집중했습니다. 최초 제안의 Vue 3/Vite/TypeScript 대신 npm 네트워크 제한 및 단순 정적 배포를 고려해 **ES modules + CSS + Supabase REST/Auth**를 사용합니다. 의존성 설치 없이 빌드됩니다. 추후 프레임워크 전환은 화면과 데이터 접근 모듈 경계를 유지한 채 진행합니다.
+- Supabase 실계정이 제공되지 않았으므로 실 DB 및 GitHub Pages 배포는 검증하지 않았습니다. 단위/저장소 모의 테스트와 실제 브라우저 테스트 상태는 [검증 보고서](docs/TEST_REPORT.md)를 확인하세요.
+- GitHub Pages의 웹 UI/소스는 공개될 수 있습니다. 개인 데이터는 절대 GitHub에 커밋하지 않습니다. RLS 및 허용 계정 검증 전 실제 개인정보를 입력하지 마세요.
+- 무료 요금제의 사용량 제한 및 프로젝트 일시 중지 정책은 변경될 수 있습니다. 정기적으로 백업을 보관하세요. 현 버전 JSON 내보내기는 복원 UI가 없으며 관리자가 별도로 복원해야 합니다.

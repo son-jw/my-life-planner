@@ -1,0 +1,77 @@
+# My Life Planner · 설치 및 배포 가이드
+
+## A. Supabase
+
+1. https://supabase.com/dashboard 접속 → New project. DB 비밀번호는 안전하게 보관.
+2. 신규 프로젝트 SQL Editor에서 `supabase/schema.sql` 전체를 한 번 실행. 기존 동일 테이블이 있다면 실행하지 말고 별도 프로젝트 또는 마이그레이션 검토. PostgreSQL 15 이상 필요(복합 FK의 부분 SET NULL 사용).
+3. Authentication → Users → Add user → Create user. 본인 이메일과 강한 비밀번호를 설정하고 이메일 확인을 완료. UI 이름은 변경될 수 있습니다.
+4. `supabase/allow-owner.sql`의 `REPLACE_WITH_YOUR_EMAIL@example.com`을 본인 이메일로 바꾸고 SQL Editor에서 실행. 출력된 사용자가 본인 하나뿐인지 확인합니다. 이 파일 수정본은 개인정보이므로 커밋하지 마세요.
+5. Authentication 설정에서 일반 사용자 회원가입, 익명 로그인 사용 안 함. 이메일/비밀번호 제공자는 활성화.
+6. Project Settings → API Keys 또는 Connect 메뉴에서 Project URL (`https://<project-ref>.supabase.co`) 및 publishable key (`sb_publishable_...`) 확인. 레거시 anon JWT도 지원합니다. secret/service_role 키 절대 사용 금지.
+7. SQL Editor에서 필요시 `supabase/verify-rls.sql`을 별도 두 테스트 계정으로 실행. 한 명은 allowlist에 포함되고 다른 계정은 포함되지 않아야 합니다. 테스트 완료 후 다른 계정을 삭제합니다. 이 SQL은 롤백합니다.
+8. 사이트 로그인 후 목표/일기 생성, 새로고침, 로그아웃, 타 계정 접근 실패 확인. 실제 개인정보 입력 전 반드시 확인.
+
+## B. 로컬 사용 (Node.js 20+)
+
+`site/src/config.js`를 다음과 같이 편집합니다. 이 값들은 클라이언트 공개용입니다.
+
+```js
+export const config = Object.freeze({
+  supabaseUrl: 'https://YOUR_PROJECT.supabase.co',
+  supabaseKey: 'sb_publishable_YOUR_KEY'
+});
+```
+
+PowerShell:
+
+```powershell
+npm test
+npm start
+```
+
+`http://127.0.0.1:8080` 접속. 로그인 페이지에서 Supabase 계정 입력. 별도 설치 의존성 없음. `npm run build` → `dist/` 생성. Windows에서는 `start.cmd`도 제공.
+
+## C. GitHub Pages (권장: Actions)
+
+1. GitHub에서 빈 `my-life-planner` 저장소 생성. 무료 Pages 사용 시 공개 저장소가 필요할 수 있습니다. 소스만 커밋하고 개인 일기, 백업 JSON, 비밀번호는 제외합니다.
+2. 프로젝트 루트에서:
+
+```powershell
+git init
+git add .
+git commit -m "Initial My Life Planner MVP"
+git branch -M main
+git remote add origin https://github.com/YOUR_ACCOUNT/my-life-planner.git
+git push -u origin main
+```
+
+3. Settings → Secrets and variables → Actions → Variables에 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`를 등록합니다. 공개 키만 사용합니다. 로컬 `config.js`를 설정했다면 변수를 생략할 수도 있습니다. 하나만 설정하면 빌드는 실패합니다.
+4. Settings → Pages → Build and deployment → Source: GitHub Actions 선택.
+5. Actions → Test and deploy My Life Planner → Run workflow (또는 main push). 테스트 통과 후 `dist/`만 배포합니다.
+6. `https://YOUR_ACCOUNT.github.io/my-life-planner/` 접속. 상대 경로 및 hash routing을 사용해 하위 경로에서도 작동합니다.
+7. Supabase Authentication의 Site URL을 실제 Pages 주소로 변경합니다. 현재는 비밀번호 로그인만 사용하며 이메일 링크 기반 비밀번호 재설정 UI는 미구현입니다.
+
+## D. gh-pages 브랜치 방식 (대안)
+
+Actions 배포 대신 브랜치 배포를 원한다면 먼저 `npm run build`를 실행합니다. `dist` 폴더의 **내용물만** 별도 `gh-pages` 브랜치 루트에 커밋(숨김 `.nojekyll` 포함)합니다. Settings → Pages → Deploy from a branch → `gh-pages` / `(root)` 선택. 원본 main 소스와 배포용 파일을 혼합하지 마세요. Actions 방식과 동시에 설정할 필요 없습니다.
+
+## E. 장애 해결
+
+| 상황 | 조치 |
+|---|---|
+| 로그인 폼 대신 설정 안내 | config.js 또는 Actions variables 확인 후 다시 배포 |
+| 허용되지 않은 계정 | allow-owner.sql 이메일/ID 및 사용자 등록 상태 확인 |
+| REST 401/403 | URL/키, 이메일 확인, RLS, 허용 사용자 확인 |
+| REST 404 / schema cache | schema.sql이 올바른 프로젝트에 적용됐는지 확인 |
+| 브라우저 접속 안 됨 | npm start 실행, 포트 충돌이면 PORT 변경 |
+| GH Pages 빈 화면 | dist 루트 배포 및 상대 경로 확인 |
+| 재접속 데이터 없음 | 체험/실계정 모드가 다른지 확인 |
+
+## F. 백업 및 보안
+
+- JSON 내보내기를 정기적으로 안전한 저장소에 보관. DB 전체 백업과 동등하지 않으며 자동 복원은 후속 개발.
+- Supabase 무료 플랜의 백업/중지 및 저장 한도를 공식 페이지에서 확인. 20년 운영을 보장하지 않습니다.
+- 실제 데이터는 브라우저 메모리와 Supabase에 저장되며 토큰은 탭의 sessionStorage에 보관됩니다. 로그인 중인 탭을 공용 PC에 방치하지 마세요. 다중 탭 및 장기 세션 관리 고도화는 후속 개발.
+- CSP, 텍스트 이스케이프, 허용 목록 및 RLS를 적용했지만 전문 보안 감사를 수행한 것은 아닙니다.
+
+공식 참고: https://supabase.com/docs/guides/database/postgres/row-level-security · https://supabase.com/docs/guides/getting-started/api-keys · https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
