@@ -48,6 +48,7 @@ try:
                 content_type="text/javascript",
                 body="export const config=" + json.dumps({
                     "supabaseUrl": "https://signup-test.supabase.co", "supabaseKey": "sb_publishable_test",
+                    "accountDeletionEnabled": state.get("deletion_enabled", False),
                 }) + ";",
             )
 
@@ -65,7 +66,15 @@ try:
         def auth(route):
             request = route.request
             calls.append(request.url)
-            if urlparse(request.url).path == "/auth/v1/signup":
+            if urlparse(request.url).path == "/functions/v1/delete-account":
+                assert request.post_data_json == {"password": "password123", "confirmation": "회원 탈퇴"}
+                if state.get("hold_deletion"):
+                    pending.append(route)
+                elif state.get("deletion_error"):
+                    respond(route, {"message": "비밀번호를 확인해 주세요.", "code": "reauthentication_failed"}, 401)
+                else:
+                    respond(route, {"deleted": True})
+            elif urlparse(request.url).path == "/auth/v1/signup":
                 assert parse_qs(urlparse(request.url).query)["redirect_to"] == [state.get("redirect", base + "/")]
                 assert request.post_data_json == {"email": "new@example.com", "password": "password123"}
                 if state["hold"]:
@@ -152,6 +161,8 @@ try:
         page.locator('#login-form [name="password"]').fill("password123")
         page.locator('#login-form button[type="submit"]').click()
         expect(page.locator(".shell")).to_be_visible()
+        page.locator('a[href="#settings"]:visible').first.click()
+        expect(page.locator('[data-action="delete-account"]')).to_have_count(0)
         page.locator('[data-action="logout"]').click()
         expect(page.locator("#login-form")).to_be_visible()
         state["mode"] = "immediate"
@@ -174,19 +185,62 @@ try:
             response=route.fetch(url=route.request.url.replace(base + "/my-life-planner/", base + "/", 1)),
         ))
         page.route("**/src/config.js", mock_config)
-        state.update(mode="confirmation", redirect=base + "/my-life-planner/")
+        state.update(mode="confirmation", redirect=base + "/my-life-planner/", deletion_enabled=True)
         page.goto(base + "/my-life-planner/?source=test#settings")
         open_signup()
         fill_signup()
         page.locator('#signup-form button[type="submit"]').click()
         expect(page.locator('[role="status"].notice')).to_contain_text("이메일의 인증 링크")
         no_saved_session()
+
+        page.locator('#login-form [name="email"]').fill("new@example.com")
+        page.locator('#login-form [name="password"]').fill("password123")
+        page.locator('#login-form button[type="submit"]').click()
+        expect(page.locator(".shell")).to_be_visible()
+        page.locator('a[href="#settings"]:visible').first.click()
+        page.locator('[data-action="delete-account"]').click()
+        expect(page.locator("#delete-account-form")).to_be_visible()
+        expect(page.locator("#delete-account-form")).to_contain_text("영구 삭제")
+        (ROOT / "playwright-report").mkdir(exist_ok=True)
+        page.screenshot(path=str(ROOT / "playwright-report/account-deletion-mobile.png"), full_page=True)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        before = len(calls)
+        page.locator('#delete-account-form [data-action="close-modal"]').first.click()
+        assert len(calls) == before
+        page.locator('[data-action="delete-account"]').click()
+        form = page.locator("#delete-account-form")
+        form.locator('[name="password"]').fill("password123")
+        form.locator('[name="confirmation"]').fill("wrong")
+        form.locator('button[type="submit"]').click()
+        assert len(calls) == before
+        form.locator('[name="confirmation"]').fill("회원 탈퇴")
+        state["deletion_error"] = True
+        form.locator('button[type="submit"]').click()
+        expect(form.locator("[data-delete-error]")).to_contain_text("비밀번호를 확인")
+        assert len(calls) == before + 1
+        assert page.evaluate("Object.keys(sessionStorage).some(key=>key.startsWith('mlp.auth.'))")
+        expect(form.locator('[name="password"]')).to_have_value("")
+        form.locator('[name="password"]').fill("password123")
+        state.update(deletion_error=False, hold_deletion=True)
+        form.evaluate("form=>{form.requestSubmit();form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));}")
+        expect(form.locator('button[type="submit"]')).to_be_disabled()
+        for _ in range(20):
+            if pending:
+                break
+            page.wait_for_timeout(50)
+        assert len(pending) == 1 and len(calls) == before + 2
+        respond(pending.pop(), {"deleted": True})
+        expect(page.locator('[role="status"].notice')).to_contain_text("회원 탈퇴가 완료")
+        no_saved_session()
+        page.locator('[data-action="demo"]').click()
+        page.locator('a[href="#settings"]:visible').first.click()
+        expect(page.locator('[data-action="delete-account"]')).to_have_count(0)
         (ROOT / "playwright-report").mkdir(exist_ok=True)
         page.screenshot(path=str(ROOT / "playwright-report/signup-mobile.png"), full_page=True)
         assert not errors, errors
         assert not unexpected_cloud, unexpected_cloud
         browser.close()
-        print("PASS: signup redirects, subdirectory, confirmation, login, session preservation, duplicate submit and mobile")
+        print("PASS: signup redirects, subdirectory, confirmation, login, deletion gate/cancel/error/success, session preservation, duplicate submit, demo and mobile")
 finally:
     server.terminate()
     server.wait(timeout=10)

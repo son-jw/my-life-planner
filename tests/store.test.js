@@ -87,3 +87,35 @@ test('signup keeps the local callback and rejects unsafe or missing redirect URL
   assert.equal(calls.length,1);
   assert.equal(s.session,null);
 });
+
+test('account deletion is gated, clears the session only on confirmed success, and sends no target UUID',async()=>{
+  const mem=memory(),calls=[];
+  const token={user:{id:'u'},access_token:'test-session',refresh_token:'test-refresh',expires_at:9999999999};
+  const s=new CloudStore({...cfg,accountDeletionEnabled:true},mem,async(url,options)=>{calls.push([url,options]);return reply({deleted:true});});
+  s.remember(token);
+  await s.deleteAccount('test-password','회원 탈퇴');
+  assert.equal(calls.length,1);
+  assert.equal(calls[0][0],cfg.supabaseUrl+'/functions/v1/delete-account');
+  assert.equal(calls[0][1].headers.Authorization,'Bearer test-session');
+  assert.deepEqual(JSON.parse(calls[0][1].body),{password:'test-password',confirmation:'회원 탈퇴'});
+  assert.equal(s.session,null);
+  assert.equal(mem.getItem(s.sessionKey),null);
+  const disabled=new CloudStore(cfg,memory(),async()=>{throw Error('Must not send request');});
+  disabled.remember(token);
+  await assert.rejects(()=>disabled.deleteAccount('p','회원 탈퇴'),/사용할 수 없습니다/);
+  assert.equal(disabled.user.id,'u');
+});
+
+test('account deletion does not retry failed requests or discard the existing session',async()=>{
+  for(const status of [401,500,200]){
+    let calls=0;
+    const s=new CloudStore({...cfg,accountDeletionEnabled:true},memory(),async()=>{calls++;return reply(status===200?{}:{message:'실패'},status);});
+    s.remember({user:{id:'u'},access_token:'test-session',refresh_token:'test-refresh',expires_at:9999999999});
+    await assert.rejects(()=>s.deleteAccount('test-password','회원 탈퇴'));
+    assert.equal(calls,1);
+    assert.equal(s.user.id,'u');
+    await assert.rejects(()=>s.deleteAccount('','회원 탈퇴'),/확인/);
+    await assert.rejects(()=>s.deleteAccount('test-password','wrong confirmation'),/확인/);
+    assert.equal(calls,1);
+  }
+});
