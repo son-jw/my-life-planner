@@ -41,7 +41,7 @@ async function submitAuth(form,values){
   try{
     const cloud=new CloudStore(config);
     if(signingUp){
-      const result=await cloud.signUp(values.email,values.password);
+      const result=await cloud.signUp(values.email,values.password,new URL('./',location.href).href);
       authMode='login';
       loginScreen(result.requiresEmailConfirmation?'가입 요청을 접수했습니다. 이메일의 인증 링크를 확인한 뒤 로그인해 주세요. 메일이 오지 않으면 스팸함과 기존 계정 여부를 확인해 주세요.':'회원가입이 완료되었습니다. 로그인해 나만의 다이어리를 시작하세요.',values.email.trim());
     }else{await cloud.login(values.email.trim(),values.password);await start(cloud);}

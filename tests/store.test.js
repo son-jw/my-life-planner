@@ -1,6 +1,7 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {DemoStore,CloudStore} from '../site/src/store.js';import {TABLES} from '../site/src/core.js';
 function memory(){const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};}
 const cfg={supabaseUrl:'https://abc.supabase.co',supabaseKey:'sb_publishable_test'};
+const signupRedirect='https://son-jw.github.io/my-life-planner/';
 const reply=(body,status=200)=>new Response(body===null?null:JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
 
 test('default fetch keeps the browser global receiver during login',async(t)=>{
@@ -23,9 +24,12 @@ test('concurrent refresh uses one request',async()=>{let n=0;const s=new CloudSt
 test('signup sends credentials only to Auth and waits for email confirmation',async()=>{
   const mem=memory(),calls=[];
   const s=new CloudStore(cfg,mem,async(url,options)=>{calls.push([url,options]);return reply({id:'new-user'});});
-  assert.deepEqual(await s.signUp(' new@example.com ','password123'),{requiresEmailConfirmation:true});
+  assert.deepEqual(await s.signUp(' new@example.com ','password123',signupRedirect),{requiresEmailConfirmation:true});
   assert.equal(calls.length,1);
-  assert.equal(calls[0][0],cfg.supabaseUrl+'/auth/v1/signup');
+  const requestUrl=new URL(calls[0][0]);
+  assert.equal(requestUrl.origin,cfg.supabaseUrl);
+  assert.equal(requestUrl.pathname,'/auth/v1/signup');
+  assert.equal(requestUrl.searchParams.get('redirect_to'),signupRedirect);
   assert.equal(calls[0][1].method,'POST');
   assert.deepEqual(JSON.parse(calls[0][1].body),{email:'new@example.com',password:'password123'});
   assert.equal(calls[0][1].headers.Authorization,undefined);
@@ -36,7 +40,7 @@ test('signup sends credentials only to Auth and waits for email confirmation',as
 test('signup without email confirmation still requires an explicit login',async()=>{
   const mem=memory();
   const s=new CloudStore(cfg,mem,async()=>reply({user:{id:'new-user'},access_token:'signup-token',refresh_token:'signup-refresh'}));
-  assert.deepEqual(await s.signUp('new@example.com','password123'),{requiresEmailConfirmation:false});
+  assert.deepEqual(await s.signUp('new@example.com','password123',signupRedirect),{requiresEmailConfirmation:false});
   assert.equal(s.user,null);
   assert.equal(mem.getItem(s.sessionKey),null);
 });
@@ -44,10 +48,10 @@ test('signup without email confirmation still requires an explicit login',async(
 test('signup rejects invalid input without sending a request and exposes Auth error codes',async()=>{
   let calls=0;
   const s=new CloudStore(cfg,memory(),async()=>{calls++;return reply({msg:'Signups disabled',error_code:'signup_disabled'},422);});
-  await assert.rejects(()=>s.signUp('invalid','password123'),/이메일/);
-  await assert.rejects(()=>s.signUp('new@example.com','short'),/8자/);
+  await assert.rejects(()=>s.signUp('invalid','password123',signupRedirect),/이메일/);
+  await assert.rejects(()=>s.signUp('new@example.com','short',signupRedirect),/8자/);
   assert.equal(calls,0);
-  await assert.rejects(()=>s.signUp('new@example.com','password123'),error=>error.code==='signup_disabled'&&error.status===422);
+  await assert.rejects(()=>s.signUp('new@example.com','password123',signupRedirect),error=>error.code==='signup_disabled'&&error.status===422);
   assert.equal(s.session,null);
 });
 
@@ -68,5 +72,18 @@ test('unconfirmed email links and invalid signup responses fail clearly',async()
   await assert.rejects(()=>s.confirmEmail('unconfirmed-token'),/인증이 완료되지/);
   await assert.rejects(()=>s.confirmEmail(''),/인증 링크/);
   const invalid=new CloudStore(cfg,memory(),async()=>reply({}));
-  await assert.rejects(()=>invalid.signUp('new@example.com','password123'),/회원가입 응답/);
+  await assert.rejects(()=>invalid.signUp('new@example.com','password123',signupRedirect),/회원가입 응답/);
+});
+
+test('signup keeps the local callback and rejects unsafe or missing redirect URLs before sending credentials',async()=>{
+  const calls=[];
+  const s=new CloudStore(cfg,memory(),async(url)=>{calls.push(url);return reply({id:'new-user'});});
+  const local='http://127.0.0.1:8080/';
+  await s.signUp('new@example.com','password123',local);
+  assert.equal(new URL(calls[0]).searchParams.get('redirect_to'),local);
+  for(const redirect of [undefined,'invalid','javascript:alert(1)','http://example.com/','https://user:pass@example.com/','https://example.com/?access_token=private','https://example.com/#private']){
+    await assert.rejects(()=>s.signUp('new@example.com','password123',redirect),/복귀 주소/);
+  }
+  assert.equal(calls.length,1);
+  assert.equal(s.session,null);
 });

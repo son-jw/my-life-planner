@@ -10,6 +10,7 @@ import socket
 import subprocess
 import time
 import urllib.request
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import sync_playwright, expect
 
@@ -39,13 +40,23 @@ try:
             headless=True, executable_path=os.environ.get("MLP_CHROMIUM") or None,
         )
         page = browser.new_page(viewport={"width": 1280, "height": 900})
-        errors, calls, pending = [], [], []
+        errors, calls, pending, unexpected_cloud = [], [], [], []
         state = {"mode": "confirmation", "allowed": False, "hold": False}
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.route("**/src/config.js", lambda route: route.fulfill(
-            content_type="text/javascript",
-            body="export const config={supabaseUrl:'https://signup-test.supabase.co',supabaseKey:'sb_publishable_test'};",
-        ))
+        def mock_config(route):
+            route.fulfill(
+                content_type="text/javascript",
+                body="export const config=" + json.dumps({
+                    "supabaseUrl": "https://signup-test.supabase.co", "supabaseKey": "sb_publishable_test",
+                }) + ";",
+            )
+
+        def block_unmocked_cloud(route):
+            unexpected_cloud.append(urlparse(route.request.url).hostname)
+            route.abort("blockedbyclient")
+
+        page.route("https://*.supabase.co/**", block_unmocked_cloud)
+        page.route("**/src/config.js", mock_config)
 
         def respond(route, body, status=200):
             route.fulfill(status=status, content_type="application/json",
@@ -54,7 +65,8 @@ try:
         def auth(route):
             request = route.request
             calls.append(request.url)
-            if request.url.endswith("/signup"):
+            if urlparse(request.url).path == "/auth/v1/signup":
+                assert parse_qs(urlparse(request.url).query)["redirect_to"] == [state.get("redirect", base + "/")]
                 assert request.post_data_json == {"email": "new@example.com", "password": "password123"}
                 if state["hold"]:
                     pending.append(route)
@@ -156,11 +168,25 @@ try:
         page.set_viewport_size({"width": 390, "height": 844})
         open_signup()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+        # Mirror the GitHub Pages subdirectory without hitting any live Auth endpoint.
+        page.route(base + "/my-life-planner/**", lambda route: route.fulfill(
+            response=route.fetch(url=route.request.url.replace(base + "/my-life-planner/", base + "/", 1)),
+        ))
+        page.route("**/src/config.js", mock_config)
+        state.update(mode="confirmation", redirect=base + "/my-life-planner/")
+        page.goto(base + "/my-life-planner/?source=test#settings")
+        open_signup()
+        fill_signup()
+        page.locator('#signup-form button[type="submit"]').click()
+        expect(page.locator('[role="status"].notice')).to_contain_text("이메일의 인증 링크")
+        no_saved_session()
         (ROOT / "playwright-report").mkdir(exist_ok=True)
         page.screenshot(path=str(ROOT / "playwright-report/signup-mobile.png"), full_page=True)
         assert not errors, errors
+        assert not unexpected_cloud, unexpected_cloud
         browser.close()
-        print("PASS: signup UI, validation, error retry, duplicate submit, confirmation callback, access gate, login, mobile")
+        print("PASS: signup redirects, subdirectory, confirmation, login, session preservation, duplicate submit and mobile")
 finally:
     server.terminate()
     server.wait(timeout=10)

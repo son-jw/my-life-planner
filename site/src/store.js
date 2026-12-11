@@ -16,11 +16,16 @@ export class CloudStore {
   remember(s){if(!s?.access_token||!s?.refresh_token||!s?.user?.id)throw Error('유효하지 않은 로그인 응답입니다.');this.session={...s,expires_at:s.expires_at||Math.floor(Date.now()/1000)+Number(s.expires_in||3600)};this.user=s.user;this.storage.setItem(this.sessionKey,JSON.stringify(this.session));}
   clear(){this.session=null;this.user=null;this.storage.removeItem(this.sessionKey);}
   async login(email,password){const s=await this.request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});this.remember(s);return this.user;}
-  async signUp(email,password){
+  async signUp(email,password,redirectTo){
     email=email.trim();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('올바른 이메일 주소를 입력해 주세요.');
     if(typeof password!=='string'||password.length<8)throw Error('비밀번호는 8자 이상 입력해 주세요.');
-    const result=await this.request('/auth/v1/signup',{method:'POST',body:{email,password}});
+    let redirect;
+    try{redirect=new URL(redirectTo);}catch{throw Error('이메일 인증 복귀 주소를 확인해 주세요.');}
+    const loopback=['localhost','127.0.0.1','[::1]'].includes(redirect.hostname);
+    if((redirect.protocol!=='https:'&&!(redirect.protocol==='http:'&&loopback))||redirect.username||redirect.password||redirect.search||redirect.hash)throw Error('이메일 인증 복귀 주소를 확인해 주세요.');
+    const query=new URLSearchParams({redirect_to:redirect.href});
+    const result=await this.request('/auth/v1/signup?'+query,{method:'POST',body:{email,password}});
     if(!result?.id&&!result?.user?.id)throw Error('회원가입 응답을 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     return {requiresEmailConfirmation:!result.access_token};
   }
