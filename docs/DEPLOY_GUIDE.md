@@ -1,5 +1,7 @@
 # My Life Planner · 설치 및 배포 가이드
 
+2026-12-22 현재 운영 준비는 **지정 Google 계정 한 개만 허용**하는 정책입니다. Google 관리자 설정은 이미 완료 보고 상태이므로 반복하지 않습니다. 아래 신규 프로젝트/이메일 설정 안내보다 [개인 모드 초기화 절차](auth/05_ACCOUNT_RESET_BOOTSTRAP.md)를 우선합니다. DB 제한 적용 전 UI만 배포한 상태를 접근 제한 완료로 간주하지 않습니다.
+
 ## A. Supabase
 
 1. https://supabase.com/dashboard 접속 → New project. DB 비밀번호는 안전하게 보관.
@@ -11,7 +13,7 @@
 7. `supabase/verify-rls.example.sql`을 Git에서 제외되는 `supabase/verify-rls.sql`로 복사하고 서로 다른 두 이메일 인증 완료 테스트 계정의 UUID를 입력해 SQL Editor에서 실행합니다. 두 계정 모두 사용할 수 있지만 서로의 기록은 읽거나 수정·삭제할 수 없어야 합니다. 이 SQL의 테스트 쓰기는 롤백합니다.
 8. 사이트 로그인 후 목표/일기 생성, 새로고침, 로그아웃, 타 계정 접근 실패 확인. 실제 개인정보 입력 전 반드시 확인.
 
-## B. 로컬 사용 (Node.js 20+)
+## B. 로컬 사용 (Node.js 22+)
 
 `site/src/config.example.js`를 `site/src/config.js`로 복사한 뒤 다음과 같이 편집합니다. 실제 `config.js`는 Git에서 제외됩니다. 설정 파일이 없으면 로컬 서버와 빌드는 빈 예제 설정을 사용해 체험 모드를 제공합니다. 이 값들은 클라이언트 공개용입니다.
 
@@ -19,18 +21,20 @@
 export const config = Object.freeze({
   supabaseUrl: 'https://YOUR_PROJECT.supabase.co',
   supabaseKey: 'sb_publishable_YOUR_KEY',
-  accountDeletionEnabled: false
+  accountDeletionEnabled: false,
+  privateGoogleOnly: true
 });
 ```
 
 PowerShell:
 
 ```powershell
+npm ci
 npm test
 npm start
 ```
 
-`http://127.0.0.1:8080` 접속. 로그인 페이지에서 Supabase 계정 입력. 별도 설치 의존성 없음. `npm run build` → `dist/` 생성. Windows에서는 `start.cmd`도 제공.
+`http://127.0.0.1:8080` 접속. 로그인 페이지에서 Supabase 계정 입력. `npm ci`는 SDK·esbuild·임시 PostgreSQL 테스트 의존성을 설치합니다. `npm run build`는 OAuth SDK 로컬 번들을 재생성하고 `dist/`를 만듭니다. Windows에서는 `start.cmd`도 제공.
 
 ## C. GitHub Pages (권장: Actions)
 
@@ -51,10 +55,12 @@ git push -u origin main
    - `.env.example`은 예제이며 자동으로 로드되지 않습니다. 여기에 값을 넣거나 Supabase에서 계정을 생성하는 것만으로 배포 사이트의 연결 설정이 채워지지는 않습니다.
    - 변수 변경 후에는 아래 Run workflow로 새 빌드와 배포를 실행해야 사이트에 반영됩니다.
 4. Settings → Pages → Build and deployment → Source: GitHub Actions 선택.
-5. Actions → Test and deploy My Life Planner → Run workflow (또는 main push). 테스트 통과 후 `dist/`만 배포합니다.
+5. 승인 후 Actions → Test and deploy My Life Planner → Run workflow (또는 main push). Node 22에서 `npm ci` → `npm test` → `npm run test:rls` → `npm run test:owner` → `npm run build` → `npm run verify:build` 통과 후 `dist/`만 배포합니다. 마지막 검증에는 유효한 공개 Supabase 설정과 `privateGoogleOnly:true`가 필요합니다. workflow는 `PRIVATE_GOOGLE_ONLY=true`를 명시합니다. DB 마이그레이션과 Edge Function 배포는 수행하지 않습니다.
 6. `https://YOUR_ACCOUNT.github.io/my-life-planner/` 접속. 상대 경로 및 hash routing을 사용해 하위 경로에서도 작동합니다.
 7. Supabase Authentication의 Site URL 및 Redirect URLs를 실제 Pages 전체 경로로 확인하고, 새 인증 메일의 `redirect_to`도 같은 경로인지 확인합니다. 회원가입 후 인증 링크로 돌아오면 링크 토큰을 URL에서 지우고 인증 여부를 확인한 뒤 로그인 화면을 제공합니다. 비밀번호 재설정 UI는 미구현입니다.
 8. 회원 탈퇴는 기본 비활성화입니다. `ACCOUNT_DELETION_ENABLED` Repository Variable은 미설정 또는 `false`로 유지합니다. Pages 배포로 Edge Function이 배포되지는 않습니다. [별도 검증·활성화 절차](auth/03_ACCOUNT_DELETION_RELEASE_CHECKLIST.md)를 완료하고 승인받은 후에만 활성화합니다.
+
+Google OAuth 관리자 설정은 사용자 완료 보고 상태입니다. 설정을 다시 실행할 필요 없이 [Google 로그인 가이드](GOOGLE_LOGIN_GUIDE.md)와 [실제 인증 검증 절차](auth/04_GOOGLE_OAUTH_RELEASE.md)를 따릅니다. OAuth는 전체 앱 루트의 `?code=...`로 돌아오며 별도 callback 파일이 필요하지 않습니다.
 
 ## D. gh-pages 브랜치 방식 (대안)
 

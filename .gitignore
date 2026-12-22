@@ -11,6 +11,7 @@ my-life-planner-*.json
 /supabase/allow-owner.sql
 /supabase/verify-rls.sql
 /supabase/.temp/
+/supabase/provision-site-owner.local.sql
 
 # Keep real Supabase project configuration local; commit only examples
 /site/src/config.js

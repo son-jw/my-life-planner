@@ -1,0 +1,3 @@
+# esbuild preserves a whitespace-only line inside an SDK template literal.
+# Keep that literal intact in the generated third-party bundle.
+site/src/vendor/supabase-auth.js whitespace=-blank-at-eol

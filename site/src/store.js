@@ -1,4 +1,5 @@
 import {TABLES,blankData,makeId,iso,addDays,validateConfig} from './core.js';
+import {appRedirect,oauthError} from './oauth.js';
 const demoKey='mlp.demo.v1';
 const clone=x=>JSON.parse(JSON.stringify(x));
 export class DemoStore {
@@ -11,12 +12,79 @@ export class DemoStore {
 }
 function assertTable(t){if(!TABLES.includes(t))throw Error('허용되지 않은 테이블입니다.');}
 export class CloudStore {
-  constructor(config,storage=sessionStorage,fetcher=globalThis.fetch.bind(globalThis)){if(!validateConfig(config))throw Error('Supabase 설정을 확인하세요.');this.url=config.supabaseUrl.replace(/\/$/,'');this.key=config.supabaseKey;this.storage=storage;this.fetcher=fetcher;this.sessionKey='mlp.auth.v1.'+new URL(this.url).hostname;this.session=null;this.user=null;this.mode='cloud';this.refreshing=null;this.accountDeletionEnabled=config.accountDeletionEnabled===true;}
+  constructor(config,storage=sessionStorage,fetcher=globalThis.fetch.bind(globalThis)){if(!validateConfig(config))throw Error('Supabase 설정을 확인하세요.');this.url=config.supabaseUrl.replace(/\/$/,'');this.key=config.supabaseKey;this.storage=storage;this.fetcher=fetcher;this.sessionKey='mlp.auth.v1.'+new URL(this.url).hostname;this.session=null;this.user=null;this.mode='cloud';this.refreshing=null;this.accountDeletionEnabled=config.accountDeletionEnabled===true;this.privateGoogleOnly=config.privateGoogleOnly!==false;}
   async request(path,{method='GET',body,token,headers={}}={}){const res=await this.fetcher(this.url+path,{method,headers:{apikey:this.key,...(token?{Authorization:`Bearer ${token}`} : {}),...(body===undefined?{}:{'Content-Type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:'no-store'});const raw=await res.text();let data=null;try{data=raw?JSON.parse(raw):null;}catch{data=null;}if(!res.ok){const e=Error(data?.msg||data?.message||data?.error_description||`서버 요청 실패 (${res.status})`);e.status=res.status;e.code=data?.error_code||data?.code;throw e;}return data;}
-  remember(s){if(!s?.access_token||!s?.refresh_token||!s?.user?.id)throw Error('유효하지 않은 로그인 응답입니다.');this.session={...s,expires_at:s.expires_at||Math.floor(Date.now()/1000)+Number(s.expires_in||3600)};this.user=s.user;this.storage.setItem(this.sessionKey,JSON.stringify(this.session));}
-  clear(){this.session=null;this.user=null;this.storage.removeItem(this.sessionKey);}
-  async login(email,password){const s=await this.request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});this.remember(s);return this.user;}
+  remember(s){if(!s?.access_token||!s?.refresh_token||!s?.user?.id)throw Error('유효하지 않은 로그인 응답입니다.');const {provider_token,provider_refresh_token,...session}=s;this.session={...session,expires_at:s.expires_at||Math.floor(Date.now()/1000)+Number(s.expires_in||3600)};this.user=s.user;this.storage.setItem(this.sessionKey,JSON.stringify(this.session));}
+  clear(){this.session=null;this.user=null;this.storage.removeItem(this.sessionKey);this.cancelGoogle();}
+  get oauthKey(){return this.sessionKey+'.google';}
+  cancelGoogle(){this.storage.removeItem(this.oauthKey);this.storage.removeItem(this.oauthKey+'.pkce');this.storage.removeItem(this.oauthKey+'.active');}
+  hasGoogleRequest(){return this.storage.getItem(this.oauthKey)!==null;}
+  async googleClient(pending,session=null){
+    const {createOAuthClient}=await import('./vendor/supabase-auth.js');
+    return createOAuthClient({url:this.url,key:this.key,storage:this.storage,pkceKey:this.oauthKey+'.pkce',sdkKey:pending.sdkKey,session,fetcher:this.fetcher});
+  }
+  async startGoogle(href,{link=false}={}){
+    if(link&&this.privateGoogleOnly)throw oauthError('private_google_only');
+    if(this.oauthStarting)throw oauthError('oauth_failed');
+    this.oauthStarting=true;
+    let client;
+    try{
+      const redirectTo=appRedirect(href);
+      if(link){
+        if(!this.user?.id)throw oauthError('oauth_user_mismatch');
+        await this.token(this.session.expires_at<Date.now()/1000+120);
+        const user=await this.api('/auth/v1/user');
+        if(user.id!==this.user.id||user.is_anonymous||!user.email_confirmed_at)throw oauthError('oauth_user_mismatch');
+        this.remember({...this.session,user});
+      }else if(this.storage.getItem(this.sessionKey))throw oauthError('oauth_user_mismatch');
+      this.cancelGoogle();
+      const pending={kind:link?'link':'login',userId:link?this.user.id:null,redirectTo,startedAt:Date.now(),sdkKey:this.oauthKey+'.'+makeId()};
+      client=await this.googleClient(pending,link?this.session:null);
+      const options={redirectTo,skipBrowserRedirect:true,queryParams:{prompt:'select_account'}};
+      const {data,error}=link?await client.linkIdentity({provider:'google',options}):await client.signInWithOAuth({provider:'google',options});
+      if(error)throw oauthError(error.code||'oauth_failed');
+      const target=new URL(data.url);
+      const supabase=target.origin===this.url&&target.pathname==='/auth/v1/authorize';
+      const google=target.origin==='https://accounts.google.com'&&/^\/o\/oauth2\/(v2\/)?auth$/.test(target.pathname);
+      if(target.username||target.password||(!supabase&&!google))throw oauthError('oauth_failed');
+      this.storage.setItem(this.oauthKey+'.active',pending.sdkKey);
+      this.storage.setItem(this.oauthKey,JSON.stringify({...pending,flowId:data.flowId||null}));
+      return target.href;
+    }catch(error){this.cancelGoogle();throw oauthError(error.code||'oauth_failed');}
+    finally{if(client)await client.dispose();this.oauthStarting=false;}
+  }
+  async finishGoogle(params,href){
+    let pending,client;
+    try{pending=JSON.parse(this.storage.getItem(this.oauthKey));}catch{pending=null;}
+    // Consume before awaiting: duplicate callbacks cannot exchange twice.
+    const ownsRequest=!!pending&&this.storage.getItem(this.oauthKey+'.active')===pending.sdkKey;
+    if(ownsRequest)this.storage.removeItem(this.oauthKey);
+    try{
+      if(!ownsRequest||!['login','link'].includes(pending.kind)||!Number.isFinite(pending.startedAt)||Date.now()-pending.startedAt>10*60*1000||Date.now()<pending.startedAt||pending.redirectTo!==appRedirect(href))throw oauthError('oauth_state_missing');
+      let saved;
+      try{saved=JSON.parse(this.storage.getItem(this.sessionKey));}catch{throw oauthError('oauth_user_mismatch');}
+      if((saved?.user?.id||null)!==pending.userId)throw oauthError('oauth_user_mismatch');
+      if(params.has('error')||params.has('error_code'))throw oauthError(params.get('error_code')||params.get('error'));
+      if(!params.get('code')||(params.has('sb_flow_id')&&params.get('sb_flow_id')!==pending.flowId))throw oauthError('oauth_state_missing');
+      client=await this.googleClient(pending);
+      const {data,error}=await client.exchangeCodeForSession(params.get('code'),pending.flowId?{flowId:pending.flowId}:undefined);
+      if(error)throw oauthError(error.code||'oauth_failed');
+      const session=data?.session;
+      if(!session?.access_token||!session?.refresh_token||!session?.user?.id)throw oauthError('oauth_failed');
+      const user=await this.request('/auth/v1/user',{token:session.access_token});
+      if(user.id!==session.user.id||(pending.kind==='link'&&user.id!==pending.userId)||user.is_anonymous||!user.email_confirmed_at)throw oauthError('oauth_user_mismatch');
+      if(!user.identities?.some(identity=>identity.provider==='google'&&identity.user_id===user.id))throw oauthError('oauth_identity_missing');
+      // Do not overwrite a session changed while code exchange was in flight.
+      const current=JSON.parse(this.storage.getItem(this.sessionKey));
+      if((current?.user?.id||null)!==pending.userId||this.storage.getItem(this.oauthKey+'.active')!==pending.sdkKey)throw oauthError('oauth_user_mismatch');
+      this.remember({...session,user});
+      return {linked:pending.kind==='link',user};
+    }catch(error){throw oauthError(error.code||'oauth_failed');}
+    finally{if(client)await client.dispose();if(ownsRequest&&this.storage.getItem(this.oauthKey+'.active')===pending.sdkKey)this.cancelGoogle();}
+  }
+  async login(email,password){if(this.privateGoogleOnly)throw oauthError('private_google_only');const s=await this.request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});this.remember(s);return this.user;}
   async signUp(email,password,redirectTo){
+    if(this.privateGoogleOnly)throw oauthError('private_google_only');
     email=email.trim();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('올바른 이메일 주소를 입력해 주세요.');
     if(typeof password!=='string'||password.length<8)throw Error('비밀번호는 8자 이상 입력해 주세요.');
@@ -35,7 +103,7 @@ export class CloudStore {
     if(!user?.id||!user.email_confirmed_at)throw Error('이메일 인증이 완료되지 않았습니다. 인증 링크를 다시 확인해 주세요.');
   }
   async restore(){const raw=this.storage.getItem(this.sessionKey);if(!raw)return false;try{this.session=JSON.parse(raw);this.user=this.session.user;const token=await this.token();const user=await this.request('/auth/v1/user',{token});if(user.id!==this.user.id)throw Error('계정 불일치');this.user=user;return true;}catch(e){this.clear();throw e;}}
-  async token(force=false){if(!this.session)throw Error('로그인해 주세요.');if(!force&&this.session.expires_at>Date.now()/1000+60)return this.session.access_token;if(!this.refreshing){const old=this.session.refresh_token;this.refreshing=this.request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:old}}).then(s=>{this.remember(s);return s.access_token;}).catch(e=>{if([400,401,403].includes(e.status))this.clear();throw e;}).finally(()=>{this.refreshing=null;});}return this.refreshing;}
+  async token(force=false){if(!this.session)throw Error('로그인해 주세요.');if(!force&&this.session.expires_at>Date.now()/1000+60)return this.session.access_token;if(!this.refreshing){const old=this.session.refresh_token;this.refreshing=this.request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:old}}).then(s=>{if(s?.user?.id!==this.user?.id)throw oauthError('oauth_user_mismatch');this.remember(s);return s.access_token;}).catch(e=>{if([400,401,403].includes(e.status))this.clear();throw e;}).finally(()=>{this.refreshing=null;});}return this.refreshing;}
   async api(path,opts={}){const token=await this.token();try{return await this.request(path,{...opts,token});}catch(e){if(e.status!==401)throw e;const next=await this.token(true);return this.request(path,{...opts,token:next});}}
   async load(){if(await this.api('/rest/v1/rpc/mlp_check_access',{method:'POST',body:{}})!==true){const error=Error('허용된 개인 계정이 아닙니다. 이메일 인증과 계정 설정을 확인해 주세요.');error.code='access_pending';throw error;}const data=blankData();await Promise.all(TABLES.map(async t=>{const rows=[];for(let offset=0;;offset+=500){const batch=await this.api(`/rest/v1/${t}?select=*&order=id.asc&offset=${offset}&limit=500`);if(!Array.isArray(batch))throw Error('잘못된 데이터 응답');rows.push(...batch);if(batch.length<500)break;}data[t]=rows;}));return data;}
   async save(t,row){assertTable(t);const {id,...fields}=row;delete fields.user_id;delete fields.created_at;delete fields.updated_at;const headers={Prefer:id?'return=representation':'return=representation,missing=default'};const r=await this.api(`/rest/v1/${t}${id?'?id=eq.'+encodeURIComponent(id):''}`,{method:id?'PATCH':'POST',body:fields,headers});if(!Array.isArray(r)||r.length!==1)throw Error('저장 대상이 없거나 권한이 없습니다.');return r[0];}

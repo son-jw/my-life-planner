@@ -1,1 +1,25 @@
-{"name":"my-life-planner","version":"0.1.0","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.js","start":"node scripts/serve.js","build":"node scripts/build.js"},"engines":{"node":">=20"}}
+{
+  "name": "my-life-planner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "node scripts/serve.js",
+    "build": "node scripts/build.js",
+    "build:auth": "node scripts/build-auth.js",
+    "test:rls": "node tests/signup_rls_test.mjs",
+    "verify:build": "node scripts/verify-build.js",
+    "test:owner": "node tests/private_owner_rls_test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@supabase/auth-js": "2.120.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "esbuild": "0.28.2"
+  }
+}

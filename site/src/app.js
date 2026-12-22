@@ -1,6 +1,9 @@
 import {config} from './config.js';
 import {DemoStore,CloudStore} from './store.js';
+import {readAuthCallback,oauthMessage} from './oauth.js';
 import {MOODS,iso,parseDate,addDays,shiftMonth,daysBetween,dday,monthGrid,weekGrid,progress,sortTasks,esc,safeMood,blankData,validateConfig} from './core.js';
+const authCallback=readAuthCallback(location.href);
+if(authCallback)history.replaceState(null,'',authCallback.cleanUrl);
 const root=document.querySelector('#app'),toast=document.querySelector('#toast');
 const nav=[['home','⌂','홈'],['diary','▤','다이어리'],['calendar','▦','캘린더'],['tasks','✓','투두리스트'],['goals','◎','목표 & 성장'],['habits','◈','습관 관리'],['review','◷','회고'],['settings','⚙','설정']];
 let authMode='login';
@@ -18,14 +21,14 @@ function notify(msg,error=false){clearTimeout(toastTimer);toast.textContent=msg;
 function changeTheme(){theme=theme==='dark'?'light':'dark';localStorage.setItem('mlp.theme',theme);document.documentElement.dataset.theme=theme;}
 document.documentElement.dataset.theme=theme;
 function loginScreen(message='',email=''){
-  const signingUp=authMode==='signup';
-  const form=validateConfig(config)?`<form id="${signingUp?'signup-form':'login-form'}">
+  const privateMode=config.privateGoogleOnly!==false,signingUp=!privateMode&&authMode==='signup';
+  const form=validateConfig(config)?privateMode?`<p class="notice">지정된 Google 계정으로만 사용할 수 있는 개인 공간입니다.</p>${button('Google로 계속하기','google-login','','google-button wide')}`:`<form id="${signingUp?'signup-form':'login-form'}">
     ${label('이메일',input('email',email,'email','required autocomplete="username"'))}
     ${label('비밀번호',input('password','','password',signingUp?'required minlength="8" autocomplete="new-password" aria-describedby="signup-password-help"':'required autocomplete="current-password"'))}
     ${signingUp?`<p class="fine" id="signup-password-help">비밀번호는 8자 이상 입력해 주세요.</p><p class="fine">이메일 인증 후 나만의 다이어리를 사용할 수 있습니다.</p>${label('비밀번호 확인',input('passwordConfirm','','password','required minlength="8" autocomplete="new-password"'))}`:''}
     <p class="notice auth-error" data-auth-error role="alert" hidden></p>
     <button class="btn primary wide" type="submit">${signingUp?'회원가입':'로그인'}</button>
-  </form>${button(signingUp?'이미 계정이 있나요? 로그인':'처음이신가요? 회원가입',signingUp?'auth-login':'auth-signup','','wide')}`:`<div class="notice">Supabase 설정 전입니다. 설치 가이드에 따라 URL과 공개 키를 입력하면 로그인할 수 있습니다.</div>`;
+  </form>${button('Google로 계속하기','google-login','','google-button wide')}${button(signingUp?'이미 계정이 있나요? 로그인':'처음이신가요? 회원가입',signingUp?'auth-login':'auth-signup','','wide')}`:`<div class="notice">Supabase 설정 전입니다. 설치 가이드에 따라 URL과 공개 키를 입력하면 로그인할 수 있습니다.</div>`;
   root.innerHTML=`<main class="login"><section class="login-card"><div class="login-art">${cat('hope')}<p class="eyebrow">A LITTLE BETTER EVERY DAY</p><h1>My Life<br>Planner<span>.</span></h1><p>오늘의 작은 기록이<br>내일의 나를 만들어 갑니다.</p></div><div class="login-form"><p class="eyebrow">YOUR PERSONAL SPACE</p><h2>${signingUp?'나만의 기록 시작하기':'나만의 다이어리'}</h2><p class="muted">${signingUp?'이메일과 비밀번호로 계정을 만들어 주세요.':'개인 계정으로 로그인해 주세요.'}</p>${message?`<p class="notice" role="status">${h(message)}</p>`:''}${form}<button type="button" class="btn wide" data-action="demo">체험 모드 시작 →</button><p class="fine">체험 데이터는 이 브라우저에만 저장됩니다. 실제 개인정보는 입력하지 마세요.</p>${button(theme==='dark'?'☀ 라이트 모드':'☾ 다크 모드','theme')}</div></section></main>`;
 }
 function authErrorMessage(error){
@@ -33,6 +36,7 @@ function authErrorMessage(error){
   return messages[error.code]||(error.status===429?'요청이 많습니다. 잠시 후 다시 시도해 주세요.':/[가-힣]/.test(error.message||'')?error.message:'요청을 처리하지 못했습니다. 연결 상태를 확인하고 잠시 후 다시 시도해 주세요.');
 }
 async function submitAuth(form,values){
+  if(config.privateGoogleOnly!==false){notify('지정된 Google 계정으로 로그인해 주세요.',true);return;}
   const signingUp=form.id==='signup-form',errorBox=form.querySelector('[data-auth-error]'),submit=form.querySelector('button[type=submit]');
   const showError=message=>{errorBox.textContent=message;errorBox.hidden=false;};
   errorBox.hidden=true;
@@ -48,7 +52,16 @@ async function submitAuth(form,values){
   }catch(error){showError(authErrorMessage(error));}
   finally{busy=false;if(submit.isConnected){submit.disabled=false;submit.textContent=signingUp?'회원가입':'로그인';}}
 }
-async function start(s){store=s;try{data=await store.load();render();}catch(e){if(s.mode==='cloud'){s.clear();}store=null;data=blankData();loginScreen(e.code==='access_pending'?'계정 사용 준비가 완료되지 않았습니다. 이메일 인증을 확인하고 계속되면 관리자에게 문의해 주세요.':'데이터를 불러오지 못했습니다: '+e.message);}}
+async function start(s){
+  store=s;
+  try{data=await store.load();render();}
+  catch(e){
+    if(s.mode==='cloud')s.clear();
+    store=null;data=blankData();
+    const denied=s.privateGoogleOnly?'지정된 Google 계정과 관리자 설정을 확인해 주세요.':'계정 사용 준비가 완료되지 않았습니다. 이메일 인증을 확인하고 계속되면 관리자에게 문의해 주세요.';
+    loginScreen(e.code==='access_pending'?denied:'데이터를 불러오지 못했습니다: '+e.message);
+  }
+}
 function render(){if(!store){loginScreen();return;}const p=page();root.innerHTML=`<div class="shell"><aside class="sidebar"><a href="#home" class="brand">${cat('happy')}<div>My Life Planner<small>YOUR LITTLE UNIVERSE</small></div></a><p class="nav-label">WORKSPACE</p><nav aria-label="주 메뉴">${nav.map(([r,i,t])=>`<a href="#${r}" class="nav ${p===r?'active':''}" ${p===r?'aria-current="page"':''}><span class="nav-icon">${i}</span>${t}</a>`).join('')}</nav><div class="sidebar-bottom"><div class="quote">${cat('study')}<span>천천히, 꾸준히.<br><b>나의 속도로 성장하기</b></span></div><small>${store.mode==='demo'?'LOCAL DEMO · 체험':'PRIVATE · 개인 공간'}</small></div></aside><main class="main"><header class="topbar"><div><span class="eyebrow">MY PERSONAL SPACE</span><strong>${h(nav.find(n=>n[0]===p)[2])}</strong></div><div class="top-actions">${store.mode==='demo'?'<span class="demo-tag">체험 모드</span>':''}<span class="top-date">${h(fmt(today()))}</span>${button(theme==='dark'?'☀':'☾','theme','aria-label="테마 전환"','icon-btn')}${button('로그아웃','logout','','small')}</div></header><div class="content">${({home:home,diary:diary,calendar:calendar,tasks:tasks,goals:goals,habits:habits,review:review,settings:settings})[p]()}</div></main><nav class="mobile-nav" aria-label="모바일 메뉴">${nav.map(([r,i,t])=>`<a href="#${r}" class="${p===r?'active':''}"><span>${i}</span>${t}</a>`).join('')}</nav></div>`;}
 function heading(k,title,sub,action=''){return `<div class="page-heading"><div><p class="eyebrow">${k}</p><h1>${title}</h1><p class="muted">${sub}</p></div>${action}</div>`;}
 function panel(title,body,action=''){return `<section class="panel"><div class="panel-head"><h2>${title}</h2>${action}</div>${body}</section>`;}
@@ -66,9 +79,16 @@ function habitList(day){return list(data.habits.filter(x=>x.active&&(!x.start_da
 function habits(){const week=weekGrid(date);return heading('ONE DAY AT A TIME','습관 관리','완벽함보다 꾸준함을 기록하세요.',button('+ 습관 추가','new-habit','','primary'))+`<section class="panel"><div class="panel-head"><h2>주간 실천</h2>${dateToolbar()}</div><div class="table-scroll"><table><thead><tr><th>습관</th>${week.map(d=>`<th>${h(short(d))}</th>`).join('')}<th>관리</th></tr></thead><tbody>${list(data.habits,a=>`<tr><th>${h(a.title)}${a.active?'':' (중지)'}</th>${week.map(d=>{const l=data.habit_logs.some(x=>x.habit_id===a.id&&x.log_date===d);return `<td>${a.start_date>d||d>today()||!a.active?'<span class="muted">—</span>':`<button class="check ${l?'checked':''}" aria-label="${h(a.title)} ${d} ${l?'실천 취소':'실천 완료'}" data-action="habit-toggle" data-id="${h(a.id)}" data-date="${d}">${l?'✓':''}</button>`}</td>`;}).join('')}<td>${button('수정','edit-habit',`data-id="${h(a.id)}"`,'small')}</td></tr>`,'').replace('<p class="empty"></p>','<tr><td colspan="9">습관을 추가해 주세요.</td></tr>')}</tbody></table></div></section>${panel('선택 날짜 실천',date>today()?'<p class="empty">미래 날짜는 기록할 수 없습니다.</p>':habitList(date))}`;}
 function review(){const month=date.slice(0,7),ts=data.tasks.filter(t=>t.due_date?.startsWith(month)),ds=data.diary_entries.filter(t=>t.entry_date.startsWith(month)),done=ts.filter(t=>t.status==='done').length,p=ts.length?Math.round(done/ts.length*100):0;return heading('REFLECT & RESET','월간 회고','숫자로 돌아보는 나의 기록.',`<div class="date-toolbar">${button('‹','prev-month','','icon-btn')}${h(month)}${button('›','next-month','','icon-btn')}</div>`)+`<div class="stats"><div class="stat"><small>할 일 완료율</small><strong>${p}%</strong>${bar(p)}</div><div class="stat"><small>완료한 할 일</small><strong>${done}<em> / ${ts.length}</em></strong></div><div class="stat"><small>일기 작성</small><strong>${ds.length}<em> 일</em></strong></div><div class="stat"><small>습관 실천</small><strong>${data.habit_logs.filter(x=>x.log_date.startsWith(month)).length}<em> 회</em></strong></div></div>${panel('이번 달의 기분',`<div class="mood-summary">${Object.entries(MOODS).map(([v,n])=>`<div>${cat(v)}<b>${ds.filter(e=>e.mood===v).length}</b><small>${n}</small></div>`).join('')}</div>`)}${panel('이번 달 일기',list([...ds].sort((a,b)=>b.entry_date.localeCompare(a.entry_date)),r=>`<button class="entry-link" data-action="choose-date" data-date="${h(r.entry_date)}">${cat(r.mood)}<span><b>${h(r.title||'제목 없는 일기')}</b><small>${h(r.entry_date)}</small></span>›</button>`))}`;}
 function accountDeletionPanel(){return store.mode==='cloud'&&store.accountDeletionEnabled?panel('회원 탈퇴',`<p class="muted">탈퇴하면 계정과 일기·목표·할 일·일정·습관 기록이 영구 삭제됩니다. 먼저 데이터를 내보내 안전하게 보관하세요.</p>${button('회원 탈퇴','delete-account','','danger')}`):'';}
+function googleAccountPanel(){
+  if(store.mode!=='cloud')return '';
+  const identities=store.user.identities?.filter(i=>i.provider==='google')||[];
+  if(store.privateGoogleOnly)return panel('Google 계정',`<p>개인 계정 전용</p><p class="account-id">계정 ID: <code data-account-id>${h(store.user.id)}</code></p>${identities.map(i=>`<p class="account-email">Google 이메일: ${h(i.identity_data?.email||i.email||'이메일 정보 없음')}</p>`).join('')}<p class="muted">지정된 Google 계정 하나로만 사용합니다.</p>`);
+  return panel('Google 계정',`<p class="muted">기존 기록을 유지하려면 이 화면에서 Google 계정을 연결하세요. 다른 이메일의 Google 계정도 연결할 수 있습니다.</p><p class="account-id">계정 ID: <code data-account-id>${h(store.user.id)}</code></p>${identities.length?`<p role="status">Google 연결됨</p>${identities.map(i=>`<p class="account-email">Google 이메일: ${h(i.identity_data?.email||i.email||'이메일 정보 없음')}</p>`).join('')}`:`<p>Google 계정이 연결되어 있지 않습니다.</p>${button('Google 계정 연결','google-link','','google-button')}`}`);
+}
 function settings(){return heading('MAKE IT YOURS','설정','나의 데이터와 사용 환경을 관리합니다.')
   +panel('계정 및 테마',`<p>${h(store.user.email||'개인 계정')}</p><p class="muted">${store.mode==='demo'?'로컬 체험 모드 · 서버로 전송되지 않습니다.':'Supabase 로그인 모드 · 개인 데이터는 RLS로 보호합니다.'}</p>${button('테마 전환','theme')}`)
   +panel('데이터 백업',`<p class="muted">현재 데이터를 JSON 파일로 내보냅니다. 민감한 내용이 포함되므로 안전한 장소에 보관하세요. 이 버전은 자동 복원을 지원하지 않습니다.</p>${button('JSON 내보내기','export','','primary')}${store.mode==='demo'?button('체험 데이터 초기화','reset-demo','','danger'):''}`)
+  +googleAccountPanel()
   +accountDeletionPanel()
   +panel('다음 버전 예정',`<p class="muted">커리어·자격증, 재무·예산·자산·저축, 여행, 사진 갤러리, 사용자 정의 게시판, 이력서 생성 및 선택적 AI 연동은 현재 버전에서 제공되지 않습니다.</p><small>My Life Planner v0.1.0 · 핵심 다이어리 MVP</small>`);}
 function edit(kind,id,goalId){const table={task:'tasks',event:'events',goal:'goals',habit:'habits'}[kind],r=id?get(table,id):{};if(!r)return;const d=page()==='home'||page()==='tasks'?today():date;let body='';const title=label('제목',input('title',r.title||'','text','required maxlength="200"'));if(kind==='task'){body=title+`<div class="form-grid">${label('마감일',input('due_date',id?(r.due_date||''):d,'date'))}${label('우선순위',select('priority',[['A','A · 반드시'],['B','B · 중요'],['C','C · 여유']],r.priority||'B'))}${label('순서',input('priority_order',r.priority_order||1,'number','min="1" max="999" required'))}${label('상태',select('status',[['open','미완료'],['done','완료']],r.status||'open'))}</div>${label('연결 목표',select('goal_id',[['','연결하지 않음'],...data.goals.map(g=>[g.id,g.title])],r.goal_id||goalId||''))}${label('메모',area('notes',r.notes))}`;}else if(kind==='event'){body=title+`<div class="form-grid">${label('일정 날짜',input('event_date',r.event_date||d,'date','required'))}${label('시각 (선택)',input('event_time',r.event_time?.slice(0,5)||'','time'))}</div>${label('분류',select('category',['자기계발','업무','학습','기념일','여행','개인','기타'].map(x=>[x,x]),r.category||'개인'))}${label('메모',area('notes',r.notes))}`;}else if(kind==='goal'){body=title+label('분류',select('category',['장기 비전','연간 목표','커리어','자격증','학력','자기계발','건강','재무','여행','기타'].map(x=>[x,x]),r.category||'자기계발'))+`<div class="form-grid">${label('시작일',input('start_date',r.start_date||d,'date'))}${label('목표일',input('target_date',r.target_date||'','date'))}${label('진행률 방식',select('progress_mode',[['manual','직접 입력'],['tasks','연결된 할 일 완료율']],r.progress_mode||'manual'))}${label('직접 진행률 (%)',input('progress',r.progress??0,'number','min="0" max="100" required'))}</div>${label('목표 설명',area('description',r.description))}`;}else{body=title+label('시작일',input('start_date',r.start_date||d,'date','required'))+label('상태',select('active',[['true','활성'],['false','중지']],String(r.active??true)));}modal=document.createElement('dialog');modal.className='edit-dialog';modal.innerHTML=`<form id="edit-form" data-kind="${kind}" data-id="${h(id||'')}"><div class="panel-head"><h2>${id?'수정':'새로 추가'} · ${{task:'할 일',event:'일정',goal:'목표',habit:'습관'}[kind]}</h2>${button('×','close-modal','aria-label="닫기"','icon-btn')}</div>${body}<div class="form-actions">${id?button('삭제','delete-row',`data-table="${table}" data-id="${h(id)}"`,'danger'):''}${button('취소','close-modal')}<button class="btn primary" type="submit">저장</button></div></form>`;document.body.append(modal);modal.addEventListener('close',()=>{modal?.remove();modal=null;});modal.showModal();}
@@ -106,13 +126,39 @@ function canLeave(){return !dirtyDiary()||confirm('저장하지 않은 일기 �
 let lastPage=page();window.addEventListener('hashchange',()=>{const p=page();if(p===lastPage)return;if(lastPage==='diary'&&p!==lastPage&&!canLeave()){location.hash=lastPage;return;}lastPage=p;if(store)render();});
 window.addEventListener('beforeunload',e=>{if(dirtyDiary()){e.preventDefault();e.returnValue='';}});
 document.addEventListener('change',e=>{if(e.target.name==='selected-date'){if(canLeave())setDate(e.target.value||date);else e.target.value=date;}});
+
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-action="google-login"], [data-action="google-link"]');
+  if(!b||busy||!canLeave())return;
+  const linking=b.dataset.action==='google-link';
+  if(linking&&store?.mode!=='cloud')return;
+  busy=true;b.disabled=true;
+  try{const cloud=linking?store:new CloudStore(config);location.assign(await cloud.startGoogle(location.href,{link:linking}));}
+  catch(error){notify(oauthMessage(error),true);busy=false;b.disabled=false;}
+});
+window.addEventListener('pageshow',event=>{
+  if(event.persisted){busy=false;if(validateConfig(config))new CloudStore(config).cancelGoogle();if(store)render();else loginScreen();}
+});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,id=b.dataset.id;if(busy)return;try{if(a==='auth-signup'||a==='auth-login'){authMode=a==='auth-signup'?'signup':'login';loginScreen();document.querySelector('.login-form input')?.focus();return;}if(a==='theme'){changeTheme();if(!store)loginScreen();else {const x=document.querySelector('[data-action="theme"]');if(x)x.textContent=theme==='dark'?'☀':'☾';}return;}if(a==='demo'){await start(new DemoStore());return;}if(a==='delete-account'){if(!canLeave())return;openDeleteAccount();return;}if(a==='logout'){if(!canLeave())return;try{await store.logout();}catch(e){notify('서버 로그아웃 확인 실패. 로컬 세션은 삭제했습니다.',true);}store=null;data=blankData();closeModal();loginScreen();return;}if(a==='mood'){mood=safeMood(b.dataset.mood);document.querySelectorAll('.mood').forEach(x=>{x.classList.toggle('chosen',x.dataset.mood===mood);x.setAttribute('aria-pressed',String(x.dataset.mood===mood));});const im=document.querySelector('.paper .panel-head img');if(im){im.src=`./assets/stickers/${mood}.svg`;im.alt=MOODS[mood];}return;}if(a==='close-modal'){closeModal();return;}if(a.startsWith('new-')||a.startsWith('edit-')){if(!canLeave())return;edit(a.split('-')[1],id,b.dataset.goal);return;}if(a==='toggle-task'){if(!canLeave())return;const t=get('tasks',id);await mutate(()=>store.save('tasks',{...t,status:t.status==='done'?'open':'done'}),'할 일 상태를 변경했습니다.');return;}if(a==='habit-toggle'){const day=b.dataset.date||today(),habit=get('habits',id);if(!habit||day>today()||day<habit.start_date||!habit.active)return;const l=data.habit_logs.find(x=>x.habit_id===id&&x.log_date===day);await mutate(()=>l?store.remove('habit_logs',l.id):store.save('habit_logs',{habit_id:id,log_date:day}),'습관 기록을 변경했습니다.');return;}if(a==='delete-row'||a==='delete-diary'){if(confirm('이 기록을 삭제할까요? 되돌릴 수 없습니다.'))await mutate(()=>store.remove(a==='delete-diary'?'diary_entries':b.dataset.table,id),'삭제했습니다.');return;}if(a==='task-filter'){filter=b.dataset.filter;render();return;}if(a==='calendar-view'){view=b.dataset.view;render();return;}if(a==='select-cal-date'){setDate(b.dataset.date);return;}if(a==='open-month'){view='month';setDate(b.dataset.date);return;}if(a==='open-diary'){location.hash='diary';return;}if(a==='choose-date'){if(!canLeave())return;date=b.dataset.date;if(page()==='diary')render();else location.hash='diary';return;}if(['prev-day','next-day','today','prev-period','next-period','prev-month','next-month'].includes(a)){if(!canLeave())return;if(a==='today')setDate(today());else if(a.endsWith('period'))movePeriod(a==='prev-period'?-1:1);else if(a.endsWith('month'))setDate(shiftMonth(date,a==='prev-month'?-1:1));else setDate(addDays(date,a==='prev-day'?-1:1));return;}if(a==='export'){download();return;}if(a==='reset-demo'&&store.mode==='demo'&&confirm('체험 데이터를 초기화할까요?')){await mutate(()=>store.reset(),'체험 데이터를 초기화했습니다.');}}catch(e){notify(e.message,true);}});
 document.addEventListener('submit',async e=>{const f=e.target;if(!['login-form','signup-form','delete-account-form','diary-form','edit-form'].includes(f.id))return;e.preventDefault();if(busy)return;const v=Object.fromEntries(new FormData(f));if(f.id==='delete-account-form'){await submitDeleteAccount(f,v);return;}if(f.id==='login-form'||f.id==='signup-form'){await submitAuth(f,v);return;}if(f.id==='diary-form'){await mutate(()=>store.save('diary_entries',{...(f.dataset.id?{id:f.dataset.id}:{}),entry_date:date,title:v.title.trim(),body:v.body,gratitude:v.gratitude,tomorrow:v.tomorrow,mood}),'일기를 저장했습니다.');return;}const kind=f.dataset.kind,table={task:'tasks',event:'events',goal:'goals',habit:'habits'}[kind],r={...v,title:v.title.trim()};if(!r.title){notify('제목을 입력해 주세요.',true);return;}if(f.dataset.id)r.id=f.dataset.id;if(kind==='task'){r.priority_order=Number(r.priority_order);r.goal_id=r.goal_id||null;r.due_date=r.due_date||null;}if(kind==='event')r.event_time=r.event_time||null;if(kind==='goal'){r.progress=Number(r.progress);r.start_date=r.start_date||null;r.target_date=r.target_date||null;if(r.start_date&&r.target_date&&r.start_date>r.target_date){notify('목표일은 시작일 이후여야 합니다.',true);return;}}if(kind==='habit')r.active=r.active==='true';await mutate(()=>store.save(table,r));});
 (async()=>{
-  const params=new URLSearchParams(location.hash.slice(1));
-  if(params.has('access_token')||params.has('refresh_token')||params.has('error')||params.has('error_description')){
-    history.replaceState(null,'',location.pathname+location.search);
+  if(authCallback){
+    const {params}=authCallback;
     if(!validateConfig(config)){loginScreen();return;}
+    const cloud=new CloudStore(config);
+    if(authCallback.oauth||(cloud.hasGoogleRequest()&&!params.has('access_token'))){
+      try{
+        const result=await cloud.finishGoogle(params,location.href);
+        if(result.linked)history.replaceState(null,'',location.pathname+location.search+'#settings');
+        await start(cloud);
+        if(store)notify(result.linked?'Google 계정을 연결했습니다. 기존 기록을 계속 사용할 수 있습니다.':'Google로 로그인했습니다.');
+      }catch(error){
+        const message=oauthMessage(error);
+        try{if(await cloud.restore()){history.replaceState(null,'',location.pathname+location.search+'#settings');await start(cloud);notify(message,true);return;}}catch{}
+        loginScreen(message);
+      }
+      return;
+    }
     if(params.has('error')||!params.get('access_token')){loginScreen('인증 링크가 만료되었거나 올바르지 않습니다. 다시 확인해 주세요.');return;}
     if(params.get('type')!=='signup'){loginScreen('로그인 화면에서 이메일과 비밀번호로 로그인해 주세요.');return;}
     try{await new CloudStore(config).confirmEmail(params.get('access_token'));loginScreen('이메일 인증을 완료했습니다. 로그인해 나만의 다이어리를 시작하세요.');}

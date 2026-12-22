@@ -49,6 +49,7 @@ try:
                 body="export const config=" + json.dumps({
                     "supabaseUrl": "https://signup-test.supabase.co", "supabaseKey": "sb_publishable_test",
                     "accountDeletionEnabled": state.get("deletion_enabled", False),
+                    "privateGoogleOnly": False,
                 }) + ";",
             )
 

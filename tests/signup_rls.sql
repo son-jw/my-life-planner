@@ -9,14 +9,19 @@ create table auth.users (
   email text,
   email_confirmed_at timestamptz,
   is_anonymous boolean not null default false,
-  raw_user_meta_data jsonb not null default '{}'
+  raw_user_meta_data jsonb not null default '{}',
+  raw_app_meta_data jsonb not null default '{}'
 );
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
+-- Minimal identity/session catalog for read-only reset preview tests.
+create table auth.identities(id uuid primary key,user_id uuid references auth.users(id) on delete cascade,provider text not null default 'email',identity_data jsonb not null default '{}');
+create table auth.sessions(id uuid primary key,user_id uuid references auth.users(id) on delete cascade);
 grant usage on schema auth to anon, authenticated;
 grant usage on schema auth to supabase_auth_admin;
 grant select, insert, update, delete on auth.users to supabase_auth_admin;
+grant select, insert, update, delete on auth.identities to supabase_auth_admin;
 \ir ../supabase/schema.sql
 
 -- An existing verified account must be enrolled by the migration.

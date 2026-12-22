@@ -3,9 +3,11 @@
 ## 현재 아키텍처
 
 브라우저 (HTML/CSS/ESM) → store.js → Supabase Auth + PostgREST → PostgreSQL RLS.
-체험은 별도 DemoStore → localStorage. 클라우드 데이터에 대한 localStorage 캐시 없음. 세션은 sessionStorage. 외부 CDN/런타임 패키지 의존성 없음. `core.js`는 순수 로직, `store.js`는 데이터 경계, `app.js`는 화면과 동작. 모든 사용자 문자열은 HTML 이스케이프 적용, 스티커는 허용된 ID만 사용. SVG는 자체 제작한 벡터 리소스.
+체험은 별도 DemoStore → localStorage. 클라우드 데이터에 대한 localStorage 캐시 없음. 앱 세션은 sessionStorage이며 저장·갱신의 소유자는 CloudStore 하나입니다. Google OAuth는 공식 `@supabase/auth-js`의 로컬 번들로 PKCE를 처리합니다. SDK 임시 세션은 메모리에 두고 verifier만 탭에 보관하며, 서버 사용자/identity 검증 후 앱 세션을 저장합니다. SDK 자동 갱신·URL 자동 감지를 끄고 독립 refresh 요청도 차단합니다. 외부 CDN은 사용하지 않습니다. `core.js`는 순수 로직, `store.js`는 데이터 경계, `oauth.js`는 복귀 URL/오류 처리, `app.js`는 화면과 동작입니다. 모든 사용자 문자열은 HTML 이스케이프 적용, 스티커는 허용된 ID만 사용. SVG는 자체 제작한 벡터 리소스.
 
 ## DB (구현)
+
+2026-12-22 개인 모드 정책은 `202612220001_private_google_owner.sql`로 준비했습니다(운영 미적용). `mlp_private.site_owner`의 비공개 지정 이메일과 고정 UUID, Auth의 실제 검증된 Google identity 및 기존 allowed_users를 모두 확인합니다. Auth INSERT guard는 지정 이메일/Google 제공자만 허용하고 singleton 행 잠금으로 소유자 설정을 직렬화합니다. identity 생성과 이메일 확인의 순서 차이는 두 Auth 트리거가 처리합니다. 기존 RLS의 user_id 조건과 업무 테이블 FK는 유지합니다. 이 마이그레이션에는 회원 삭제나 자동 소유자 이메일 설정이 없습니다.
 
 - goals 1:N tasks (소유자 복합 FK, 목표 삭제 시 할 일 유지 및 연결 해제)
 - habits 1:N habit_logs (소유자 복합 FK, 습관 삭제 시 기록 삭제)

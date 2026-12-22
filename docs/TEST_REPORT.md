@@ -1,5 +1,40 @@
 # v0.1.0 검증 보고서
 
+## 2026-12-22 운영 관리 연결 후
+
+의도한 `my-life-planner` 프로젝트의 정상 상태와 실제 Auth/업무 스키마를 확인했습니다. 개인 소유자 정책을 적용하고 사용자 요청에 따라 기존 3명의 Auth 계정·identity·세션/갱신 토큰·허용 목록·일기 1건·일정 1건을 초기화했습니다. 각 잔여 건수는 0으로 재확인했습니다. Storage와 추가 비-CASCADE 영향은 사전 점검했습니다. 지정 이메일 private 설정은 1행이고 첫 Google 인증 대기입니다.
+
+실제 운영 PostgreSQL에서 미등록 authenticated UUID/anon의 접근 거부, 쓰기 차단, private 설정/소유자 확정 함수 차단, 관리 연결 역할의 다른 Google 이메일 INSERT 거부를 ROLLBACK 테스트로 검증했습니다. Auth 서비스 역할로 전환하는 SQL은 권한 거부되어 미검증입니다. 이 결과를 실제 Google 인증 성공·본인 CRUD 성공으로 표시하지 않습니다. 상세 실행 범위와 migration history 대응은 [운영 기록](auth/05_ACCOUNT_RESET_BOOTSTRAP.md)을 참조합니다.
+
+## 2026-12-22 개인 Google 계정 전용 준비
+
+사용자가 관리자 Google 이메일과 단독 계정 정책을 확정했습니다. 이메일은 Git 제외 서버 설정에만 기록했습니다. **운영 삭제·DB 정책 적용·Google 실인증·배포는 미실행**입니다. Supabase 관리 연결이 아직 없습니다.
+
+`npm test` 47개 통과, `npm run test:rls` 통과, 새 `npm run test:owner` 통과. 후자는 임시 PostgreSQL + Auth 스텁에서 새 정책 재적용·기존 데이터 미삭제, 지정 이메일/Google 제공자/검증 identity/고정 UUID 조건, 미설정·위조·타인·익명 거부, 여섯 테이블 CRUD/RLS, identity 변경 시 접근 차단, private 설정 권한, Auth 생성 순서 및 임시 계정 재생성을 검증했습니다.
+
+시스템 Chrome의 기존 플래너·이메일/탈퇴·OAuth 테스트도 통과했습니다. 기존 일반 모드 회귀와 함께 개인 Google 전용 UI 및 백엔드 거부 시 세션 정리를 모의 Auth로 검증했습니다. 공개 설정으로 빌드/배포 결과물 검증 통과(Google 전용 ON, 탈퇴 OFF). 실제 운영 연결·동시 경쟁·Google 인증 결과와 구분합니다. 현재 실행 절차는 [개인 모드 초기화 문서](auth/05_ACCOUNT_RESET_BOOTSTRAP.md)를 따릅니다.
+
+## 2026-12-21 Google OAuth 구현 후 실행
+
+환경: Node.js v24.24.0, Windows, 시스템 Chrome + Python Playwright. CI는 Node 22로 설정했으며 이번에 GitHub Actions를 실제 실행하지는 않았습니다.
+
+| 검증 | 결과와 한계 |
+|---|---|
+| `npm ci` | lockfile 설치 성공. 설치 감사에서 취약점 0개. esbuild postinstall 미승인 경고가 있었으나 설치된 플랫폼 바이너리로 번들 생성 성공 |
+| `npm test` | 45/45 PASS. 기존 33개 + OAuth 12개. PKCE·복귀 경로·자동 연결 결과 수용·다른 이메일 연결·신규 UUID·취소/충돌·사용자 검증·동시 중복 콜백·처리 중 취소·갱신 UUID 유지 |
+| `npm run test:rls` | PASS. PGlite PostgreSQL 엔진에서 기존 schema/signup 마이그레이션 반복 적용, trusted Auth 필드 기반 Google 가입·미인증 거부, 여섯 테이블 본인 CRUD/타인 접근 차단/소유권 변경 거부, 기존 UUID·이메일·전체 행 내용 보존. Auth는 스텁이며 실제 Google identity 연결 검증은 아님 |
+| 운영 읽기 전용 SQL | 새 `verify-google-auth.readonly.sql`을 위 임시 DB에서 실행 PASS. 운영에서는 미실행 |
+| `tests/browser_test.py` | 실제 Chrome PASS. 일기 저장/새로고침, 목표/할 일, 일정, 습관, 테마, JSON, 모바일, 로그아웃. 체험 데이터만 사용 |
+| `tests/signup_browser_test.py` | 실제 Chrome PASS. Auth 모의. 이메일 가입/하위 경로/인증/로그인, 기존 탈퇴 게이트·취소·실패/성공·중복 제출·세션 보존, 모바일/체험 회귀 |
+| `tests/oauth_browser_test.py` | 실제 Chrome PASS. dist를 `/my-life-planner/`로 제공하고 공식 SDK 실행. Auth/Google은 모의하며 기타 외부 통신 차단. 연결 전후 여섯 데이터 JSON 동일, 같은/다른 이메일·신규 사용자, 취소/충돌/다른 UUID, 재사용 코드/다른 탭 거부, 갱신·테마·모바일·체험 검증 |
+| 운영 공개 설정 빌드 | Git에서 제외된 기존 로컬 공개 설정을 환경 변수로 전달해 성공. 값은 출력하지 않음. `npm run verify:build` PASS: config 유효성, 탈퇴 OFF, Pages 상대 경로/.nojekyll, 로컬 SDK/라이선스, CSP, 서버 소스 제외 |
+| 배포·운영 DB·실계정 | 미실행/미검증. 관리자 설정은 사용자 완료 보고 상태를 사용하고 다시 저장하지 않음. DB 변경·운영 배포·실제 Google 인증은 수행하지 않음 |
+| 가계부 | 저장소에 UI/테이블 없음. 보존 검증 불가 |
+
+SDK는 로컬 번들로 배포하며 CloudStore가 앱 세션/갱신을 단독 소유합니다. 기존 SQL·RLS 정의·업무 데이터는 수정하지 않았고 새 운영 마이그레이션은 필요하다고 가정하지 않습니다. 실제 적용 상태·실계정 시험과 남은 승인 범위는 [OAuth 출시 검증](auth/04_GOOGLE_OAUTH_RELEASE.md)을 따릅니다.
+
+아래는 2026-12-10 당시의 과거 검증 기록입니다.
+
 검증일: 2026-12-10. Node.js v22.15.0, 실제 Chrome 및 Playwright 사용. 실제 운영 데이터 미사용.
 
 | 검증 | 결과 | 범위 |
