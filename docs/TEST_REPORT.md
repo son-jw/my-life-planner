@@ -2,6 +2,8 @@
 
 ## 2026-12-22 운영 관리 연결 후
 
+추가 확인: 커밋 `2e525e1`을 main에 반영했고 [GitHub Actions](https://github.com/son-jw/my-life-planner/actions/runs/50967251291)의 Node 22 테스트·빌드·Pages 배포가 모두 성공했습니다. 운영 UI의 개인 Google 로그인 버튼을 확인하고 인증을 시작했으나 Google의 **400 redirect_uri_mismatch**에서 중단됐습니다. Google OAuth 클라이언트의 승인된 콜백 URI 정합성 확인이 필요합니다. Auth 사용자/identity/세션 0건과 소유자 UUID 미고정을 재확인했으며, 실제 Google 가입/본인 CRUD는 미완료입니다.
+
 의도한 `my-life-planner` 프로젝트의 정상 상태와 실제 Auth/업무 스키마를 확인했습니다. 개인 소유자 정책을 적용하고 사용자 요청에 따라 기존 3명의 Auth 계정·identity·세션/갱신 토큰·허용 목록·일기 1건·일정 1건을 초기화했습니다. 각 잔여 건수는 0으로 재확인했습니다. Storage와 추가 비-CASCADE 영향은 사전 점검했습니다. 지정 이메일 private 설정은 1행이고 첫 Google 인증 대기입니다.
 
 실제 운영 PostgreSQL에서 미등록 authenticated UUID/anon의 접근 거부, 쓰기 차단, private 설정/소유자 확정 함수 차단, 관리 연결 역할의 다른 Google 이메일 INSERT 거부를 ROLLBACK 테스트로 검증했습니다. Auth 서비스 역할로 전환하는 SQL은 권한 거부되어 미검증입니다. 이 결과를 실제 Google 인증 성공·본인 CRUD 성공으로 표시하지 않습니다. 상세 실행 범위와 migration history 대응은 [운영 기록](auth/05_ACCOUNT_RESET_BOOTSTRAP.md)을 참조합니다.

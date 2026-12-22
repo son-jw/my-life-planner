@@ -10,6 +10,10 @@ Supabase 연결 후 운영 `my-life-planner`의 프로젝트 ID와 정상 상태
 
 ## 2026-12-22 운영 실행 기록
 
+운영 UI는 커밋 `2e525e1`로 main에 반영했고 [Actions 실행 8](https://github.com/son-jw/my-life-planner/actions/runs/50967251291)의 build/deploy가 모두 성공했습니다. Node 22 CI에서 테스트 47개·기존 RLS·소유자 정책·빌드·배포 결과물 검증을 통과했습니다. 운영 주소에서 개인 Google 로그인 버튼을 확인했습니다. 브랜치의 PR 생성은 GitHub 연결 권한 403으로 실패했고 기존 Git 권한의 정상 fast-forward push로 main을 반영했습니다.
+
+실제 Google 인증 시작 시 Google 오류 상세 화면에서 **400 redirect_uri_mismatch**를 확인했습니다. 요청 콜백은 `https://zcoqqnbqzafhhtqlsfiv.supabase.co/auth/v1/callback`입니다. Supabase에 설정된 것과 같은 Google OAuth 웹 클라이언트의 **승인된 리디렉션 URI**를 위 주소와 일치시키는 관리자 작업이 필요합니다. GitHub Pages 앱 주소를 Google 제공자 콜백 대신 넣지 않습니다. 기존 Provider·Secret·Manual linking·앱 복귀 설정을 반복 변경하지 않습니다. 수정 후 운영 앱에서 새로운 Google 인증을 시작해야 하며, 현재 계정·identity·세션은 0건/소유자 UUID 미고정입니다. 이 오류를 인증 성공으로 표시하지 않습니다.
+
 - 초기 상태: Auth 사용자 3명, identity 3개, 세션/refresh token 각각 5개, 허용 목록 3행, 일기 1건, 일정 1건. 나머지 네 업무 테이블은 0건. Storage 객체·SCIM·OAuth authorization/consent·MFA·미완료 flow_state는 0건.
 - 기존 가입 함수·여섯 테이블 RLS·보호 컬럼 권한·삭제 FK 및 관련 트리거를 읽기 전용으로 점검했습니다. 업무 테이블은 예상 CASCADE 소유 관계였고 추가 업무 테이블은 없었습니다.
 - 개인 소유자 마이그레이션을 관리 연결로 적용했습니다. 운영 migration history는 `20261222034631_private_google_owner`이며 로컬 파일 `202612220001_private_google_owner.sql`과 대응합니다. CLI로 전체 push하기 전에 이 이력 차이를 조정해야 합니다.

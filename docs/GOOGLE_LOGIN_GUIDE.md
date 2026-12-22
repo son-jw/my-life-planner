@@ -2,6 +2,8 @@
 
 업데이트: 2026-12-22 (Asia/Seoul).
 
+운영 UI 배포는 완료했습니다. 실제 인증에서 Google `redirect_uri_mismatch`가 확인되어, 동일 Google OAuth 클라이언트의 승인된 리디렉션 URI에 `https://zcoqqnbqzafhhtqlsfiv.supabase.co/auth/v1/callback`이 정확히 등록됐는지 확인하는 작업이 남아 있습니다. [실제 실행 기록](auth/05_ACCOUNT_RESET_BOOTSTRAP.md)을 참조합니다. 계정 생성은 아직 완료되지 않았습니다.
+
 현재 요청은 **지정된 Google 계정 한 개만 사용하는 개인 모드**입니다. 개인 모드 화면은 Google 로그인만 제공하고 이메일 가입·비밀번호 로그인·다른 identity 추가는 차단합니다. 지정 이메일은 Git 제외 서버 설정과 운영 private 테이블에만 저장합니다. [개인 소유자 마이그레이션](../supabase/migrations/202612220001_private_google_owner.sql)은 운영에 적용했고 기존 회원도 초기화했습니다. 첫 본인 Google 인증과 계정 생성이 남아 있습니다. [현재 운영 기록](auth/05_ACCOUNT_RESET_BOOTSTRAP.md)을 우선 따릅니다.
 
 Google 로그인·기존 계정 연결·PKCE 복귀 처리를 구현했습니다. **실제 Google 인증, 운영 DB 검증, 운영 배포는 아직 수행하지 않았습니다.** Google Cloud OAuth Client, Supabase Google Provider, Allow manual linking, Site URL 및 Redirect URLs는 사용자 완료 보고를 기준으로 준비 완료로 취급합니다. 이번 작업에서 관리자 설정을 다시 저장하거나 변경하지 않았습니다.
