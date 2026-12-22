@@ -1,5 +1,13 @@
 # v0.1.0 검증 보고서
 
+## 2026-12-22 실제 Google 로그인 이후 운영 검증
+
+최신 결과: **소유자 계정 1개 연결, 실제 업무 기록 저장/수정, 새로고침, 로그아웃/재로그인 후 유지 통과**. Auth 사용자/검증된 Google identity/소유자 허용 목록은 각각 1개입니다. 이전 콜백 URI 및 Client Secret 오류는 해결됐습니다. 운영 UI에서 목표·연결 할 일·일정·일기·습관·습관 기록을 작성하고 수정했으며 재로그인 후 같은 계정과 수정 값을 확인했습니다.
+
+운영 PostgreSQL에서 여섯 테이블 소유자 컬럼 변경 거부, 미등록 UUID/anon 접근 거부, 추가 Google 이메일 가입 guard 거부를 확인했습니다. 역할 시뮬레이션과 실제 브라우저 인증을 구분합니다. 검증용 6행만 정리해 각 업무 테이블은 시작 상태인 0행이며 계정·identity·허용 목록은 보존했습니다.
+
+이번 실행: `npm test` **47/47**, `npm run test:rls`, `npm run test:owner`, 공개 설정을 사용한 운영 빌드와 `npm run verify:build` 통과. 실만료 후 자동 갱신과 다른 Google 실계정의 HTTP 인증 거부는 미검증입니다. [상세 범위와 결과](auth/06_PRODUCTION_ACCEPTANCE.md)를 우선 따릅니다. 아래는 각 단계 당시의 과거 기록이며 현재 미완료 목록이 아닙니다.
+
 ## 2026-12-22 운영 관리 연결 후
 
 추가 확인: 커밋 `2e525e1`을 main에 반영했고 [GitHub Actions](https://github.com/son-jw/my-life-planner/actions/runs/50967251291)의 Node 22 테스트·빌드·Pages 배포가 모두 성공했습니다. 운영 UI의 개인 Google 로그인 버튼을 확인하고 인증을 시작했으나 Google의 **400 redirect_uri_mismatch**에서 중단됐습니다. Google OAuth 클라이언트의 승인된 콜백 URI 정합성 확인이 필요합니다. Auth 사용자/identity/세션 0건과 소유자 UUID 미고정을 재확인했으며, 실제 Google 가입/본인 CRUD는 미완료입니다.

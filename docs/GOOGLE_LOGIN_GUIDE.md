@@ -2,11 +2,11 @@
 
 업데이트: 2026-12-22 (Asia/Seoul).
 
-운영 UI 배포는 완료했습니다. 실제 인증에서 Google `redirect_uri_mismatch`가 확인되어, 동일 Google OAuth 클라이언트의 승인된 리디렉션 URI에 `https://zcoqqnbqzafhhtqlsfiv.supabase.co/auth/v1/callback`이 정확히 등록됐는지 확인하는 작업이 남아 있습니다. [실제 실행 기록](auth/05_ACCOUNT_RESET_BOOTSTRAP.md)을 참조합니다. 계정 생성은 아직 완료되지 않았습니다.
+운영 UI 배포·Google 계정 생성·단독 소유자 UUID 연결을 완료했습니다. 실제 Google 로그인, 다섯 기능의 저장/수정, 새로고침과 로그아웃/재로그인 후 기록 유지를 확인했습니다. 이전 `redirect_uri_mismatch`와 `invalid_client`는 해결됐습니다. [최신 운영 검증](auth/06_PRODUCTION_ACCEPTANCE.md)에서 실제 검증과 남은 항목을 확인합니다.
 
-현재 요청은 **지정된 Google 계정 한 개만 사용하는 개인 모드**입니다. 개인 모드 화면은 Google 로그인만 제공하고 이메일 가입·비밀번호 로그인·다른 identity 추가는 차단합니다. 지정 이메일은 Git 제외 서버 설정과 운영 private 테이블에만 저장합니다. [개인 소유자 마이그레이션](../supabase/migrations/202612220001_private_google_owner.sql)은 운영에 적용했고 기존 회원도 초기화했습니다. 첫 본인 Google 인증과 계정 생성이 남아 있습니다. [현재 운영 기록](auth/05_ACCOUNT_RESET_BOOTSTRAP.md)을 우선 따릅니다.
+현재 요청은 **지정된 Google 계정 한 개만 사용하는 개인 모드**입니다. 개인 모드 화면은 Google 로그인만 제공하고 이메일 가입·비밀번호 로그인·다른 identity 추가는 차단합니다. 지정 이메일은 Git 제외 서버 설정과 운영 private 테이블에만 저장합니다. [개인 소유자 마이그레이션](../supabase/migrations/202612220001_private_google_owner.sql)은 운영에 적용했고 이전 회원 초기화와 본인 Google 인증도 완료했습니다. 현재 계정은 1개이며 회원 초기화를 다시 실행하지 않습니다.
 
-Google 로그인·기존 계정 연결·PKCE 복귀 처리를 구현했습니다. **실제 Google 인증, 운영 DB 검증, 운영 배포는 아직 수행하지 않았습니다.** Google Cloud OAuth Client, Supabase Google Provider, Allow manual linking, Site URL 및 Redirect URLs는 사용자 완료 보고를 기준으로 준비 완료로 취급합니다. 이번 작업에서 관리자 설정을 다시 저장하거나 변경하지 않았습니다.
+Google 로그인·기존 계정 연결·PKCE 복귀 처리를 구현했습니다. 현재 운영 검증은 개인 Google 전용 흐름에 한정합니다. 기존 다중 사용자 모드의 자동/수동 연결은 아래 회귀 검증 범위를 따릅니다. Google Cloud OAuth Client, Supabase Google Provider, Allow manual linking, Site URL 및 Redirect URLs는 다시 설정할 필요가 없습니다. Client Secret은 사용자가 직접 관리하며 소스에 저장하지 않습니다.
 
 ## 이전 다중 사용자 모드와 회귀 검증 범위
 
@@ -40,9 +40,9 @@ Google 로그인·기존 계정 연결·PKCE 복귀 처리를 구현했습니다
 
 ## DB와 검증
 
-기존 `202612100001_verified_signup.sql`을 그대로 사용합니다. Auth의 `email`, `email_confirmed_at`, `is_anonymous`를 검사하므로 Google 가입도 같은 조건으로 허용 목록에 등록됩니다. 사용자 수정 metadata로 인증 여부를 판정하지 않습니다.
+기존 `202612100001_verified_signup.sql` 이후 개인 소유자 마이그레이션을 적용했습니다. 지정 계정의 검증된 Auth 필드와 실제 Google identity를 확인해 UUID를 고정하고 허용 목록에 등록합니다. 사용자 수정 metadata로 인증 여부를 판정하지 않습니다. 이전 가입 마이그레이션을 뒤에 재실행해 접근 함수를 덮어쓰지 않습니다.
 
-운영 DB·기존 마이그레이션·RLS·업무 데이터는 변경하지 않았습니다. [읽기 전용 점검 SQL](../supabase/verify-google-auth.readonly.sql)을 준비하고 임시 PostgreSQL 환경에서 실행 검증했습니다. 운영 적용 상태는 관리자 확인이 필요하며 누락이 있을 때만 최소 변경안에 별도 승인을 받습니다. 기존 DB에 schema.sql 전체를 재실행하지 않습니다.
+운영 정책과 실제 소유자의 업무 CRUD를 검증했습니다. 과거 승인된 회원 초기화의 범위와 운영/로컬 migration history 차이는 [운영 실행 기록](auth/05_ACCOUNT_RESET_BOOTSTRAP.md)을 참조합니다. [읽기 전용 점검 SQL](../supabase/verify-google-auth.readonly.sql)은 기본 점검용이며 개인 정책은 최신 운영 검증도 함께 확인합니다. 기존 DB에 schema.sql 전체를 재실행하지 않습니다.
 
 로컬 재현에는 Node.js 22 이상과 Python/Playwright/Chrome이 필요합니다.
 
@@ -63,4 +63,4 @@ python tests/oauth_browser_test.py
 
 ## 배포와 실제 인증
 
-검증 결과와 사용자 실행 순서는 [OAuth 출시 검증](auth/04_GOOGLE_OAUTH_RELEASE.md)을 따릅니다. 관리자 설정을 반복할 필요는 없습니다. 운영 DB 읽기 전용 점검 → 배포 승인 → Pages 배포 → 본인 브라우저의 실제 인증 순서입니다. 비밀값·비밀번호·인증 링크는 공유하지 않습니다. 회원 탈퇴는 기존 기본 OFF이며 Google 전용 계정 탈퇴는 후속 범위입니다.
+개인 모드는 이미 배포됐고 실제 인증과 기록 유지를 확인했습니다. [최신 운영 검증](auth/06_PRODUCTION_ACCEPTANCE.md)을 우선 따릅니다. 관리자 설정을 반복할 필요는 없습니다. 비밀값·비밀번호·인증 링크는 공유하지 않습니다. 회원 탈퇴는 기존 기본 OFF이며 Google 전용 계정 탈퇴는 후속 범위입니다.
