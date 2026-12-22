@@ -6,7 +6,7 @@
 
 운영 PostgreSQL에서 여섯 테이블 소유자 컬럼 변경 거부, 미등록 UUID/anon 접근 거부, 추가 Google 이메일 가입 guard 거부를 확인했습니다. 역할 시뮬레이션과 실제 브라우저 인증을 구분합니다. 검증용 6행만 정리해 각 업무 테이블은 시작 상태인 0행이며 계정·identity·허용 목록은 보존했습니다.
 
-이번 실행: `npm test` **47/47**, `npm run test:rls`, `npm run test:owner`, 공개 설정을 사용한 운영 빌드와 `npm run verify:build` 통과. 실만료 후 자동 갱신과 다른 Google 실계정의 HTTP 인증 거부는 미검증입니다. [상세 범위와 결과](auth/06_PRODUCTION_ACCEPTANCE.md)를 우선 따릅니다. 아래는 각 단계 당시의 과거 기록이며 현재 미완료 목록이 아닙니다.
+이번 실행: `npm test` **47/47**, `npm run test:rls`, `npm run test:owner`, 공개 설정을 사용한 운영 빌드와 `npm run verify:build` 통과. 후속 실제 다른 Google 계정 인증은 운영 Auth 콜백의 `42501 / Private Google account required` 거부와 계정/identity/허용 목록 각 1개 유지로 차단을 확인했습니다. 실만료 후 자동 갱신은 대기 중입니다. [상세 범위와 결과](auth/06_PRODUCTION_ACCEPTANCE.md)를 우선 따릅니다. 아래는 각 단계 당시의 과거 기록이며 현재 미완료 목록이 아닙니다.
 
 ## 2026-12-22 운영 관리 연결 후
 
