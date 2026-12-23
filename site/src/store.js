@@ -131,7 +131,11 @@ export class CloudStore {
   }
   async listServerBackups(){
     try{
-      const rows=await this.api('/rest/v1/mlp_backups?select=id,backup_day,status,created_at,completed_at,counts,byte_size,error_code&order=backup_day.desc&limit=40');
+      const base='/rest/v1/mlp_backups?select=id,backup_day,status,created_at,completed_at,counts,byte_size,error_code';
+      // Failed days must never push the last recoverable files out of the list.
+      const batches=await Promise.all(['eq.complete','neq.complete'].map(status=>this.api(`${base}&status=${status}&order=backup_day.desc&limit=7`)));
+      if(batches.some(rows=>!Array.isArray(rows)))throw Error();
+      const rows=[...new Map(batches.flat().map(r=>[r.id,r])).values()].sort((a,b)=>String(b.backup_day).localeCompare(String(a.backup_day)));
       if(!Array.isArray(rows)||rows.some(r=>!['queued','processing','complete','failed'].includes(r.status)))throw Error();
       return rows;
     }catch{throw Error('서버 백업 상태를 불러오지 못했습니다. 잠시 후 새로고침해 주세요.');}

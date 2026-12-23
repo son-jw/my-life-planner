@@ -42,12 +42,12 @@ test('upload failure is safe, finalize uncertainty is reported and retention fai
 test('cloud backup list/download uses authenticated private Storage and rejects foreign paths, missing/corrupt files',async()=>{
   const calls=[],b=backupFixture();let mode='ok';const s=new CloudStore({supabaseUrl:'https://fixture.supabase.co',supabaseKey:'sb_publishable_fixture'},memory(),async(url,opt)=>{
     calls.push(url);assert.equal(opt.headers.Authorization,'Bearer fixture-jwt');
-    if(url.includes('&status=eq.complete'))return json(mode==='missing'?[]:[{id:job,object_path:mode==='foreign'?path.replace(owner,fixtureId(99)):path}]);
-    if(url.includes('/mlp_backups?'))return json([{id:job,status:'complete'}]);
+    if(url.includes('id=eq.'))return json(mode==='missing'?[]:[{id:job,object_path:mode==='foreign'?path.replace(owner,fixtureId(99)):path}]);
+    if(url.includes('/mlp_backups?'))return json(url.includes('status=neq.complete')?[{id:fixtureId(72),status:'failed',backup_day:'2026-12-23'}]:[{id:job,status:'complete',backup_day:'2025-01-01'}]);
     assert.ok(url.endsWith('/storage/v1/object/authenticated/mlp-daily-backups/'+path));return json(mode==='corrupt'?{bad:true}:b);
   });
   s.remember({user:{id:owner},access_token:'fixture-jwt',refresh_token:'fixture-refresh',expires_at:9999999999});
-  assert.equal((await s.listServerBackups()).length,1);assert.deepEqual(await s.downloadServerBackup(job),b);
+  const listed=await s.listServerBackups();assert.equal(listed.length,2);assert.equal(listed[0].status,'failed');assert.equal(listed[1].status,'complete','old successful files stay visible despite newer failures');assert.deepEqual(await s.downloadServerBackup(job),b);
   for(mode of ['missing','foreign','corrupt'])await assert.rejects(()=>s.downloadServerBackup(job),/백업을 내려받지 못했습니다/);
   await assert.rejects(()=>s.downloadServerBackup('not-a-uuid'));assert.ok(calls.every(url=>!url.includes('signed')));
 });
