@@ -27,5 +27,6 @@ for(const name of await readdir('dist/src')){
 }
 const html=await readFile('dist/index.html','utf8');
 await writeFile('dist/index.html',html.replace('./src/app.js',`./src/app.js?v=${assetVersion}`).replace('./assets/style.css',`./assets/style.css?v=${assetVersion}`));
+await writeFile('dist/sw.js',(await readFile('dist/sw.js','utf8')).replace('__BUILD_VERSION__',assetVersion));
 await writeFile('dist/.nojekyll','');
 console.log('Built dist/');

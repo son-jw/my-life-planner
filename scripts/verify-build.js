@@ -5,7 +5,7 @@ import {validateConfig} from '../site/src/core.js';
 const {config}=await import('../dist/src/config.js');
 if(!validateConfig(config)||typeof config.accountDeletionEnabled!=='boolean')throw Error('Missing or invalid production public configuration');
 if(config.googleOnly!==true||config.privateGoogleOnly!==false)throw Error('Production must allow public Google signup without password forms');
-for(const file of ['.nojekyll','src/app.js','src/store.js','src/backup.js','src/oauth.js','src/vendor/supabase-auth.js','src/vendor/supabase-auth.LICENSE'])await access(new URL('../dist/'+file,import.meta.url));
+for(const file of ['.nojekyll','sw.js','offline.html','assets/icons/icon-192.png','assets/icons/icon-512.png','src/pwa.js','src/session-storage.js','src/app.js','src/store.js','src/backup.js','src/oauth.js','src/vendor/supabase-auth.js','src/vendor/supabase-auth.LICENSE'])await access(new URL('../dist/'+file,import.meta.url));
 const {createOAuthClient}=await import('../dist/src/vendor/supabase-auth.js');
 if(typeof createOAuthClient!=='function')throw Error('Missing local OAuth SDK entry');
 const html=await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
@@ -13,9 +13,10 @@ if(!html.includes("script-src 'self'")||!html.includes('./src/app.js'))throw Err
 const assetVersion=html.match(/\.\/src\/app\.js\?v=([a-zA-Z0-9]+)/)?.[1];
 if(!assetVersion)throw Error('Missing Pages module cache version');
 if(!html.includes(`./assets/style.css?v=${assetVersion}`))throw Error('Mixed deployment stylesheet version');
-for(const [file,imports] of [['app.js',['config.js','store.js','oauth.js','core.js','backup.js']],['store.js',['core.js','oauth.js','backup.js','vendor/supabase-auth.js']],['backup.js',['core.js']]]){
+for(const [file,imports] of [['app.js',['config.js','store.js','oauth.js','core.js','backup.js','pwa.js','session-storage.js']],['store.js',['core.js','oauth.js','backup.js','session-storage.js','vendor/supabase-auth.js']],['backup.js',['core.js']]]){
   const source=await readFile(new URL('../dist/src/'+file,import.meta.url),'utf8');
   for(const path of imports)if(!source.includes(`./${path}?v=${assetVersion}`))throw Error('Mixed deployment module versions: '+file);
 }
 if(existsSync(new URL('../dist/supabase',import.meta.url)))throw Error('Server files must not be published');
+const sw=await readFile(new URL('../dist/sw.js',import.meta.url),'utf8');if(sw.includes('__BUILD_VERSION__')||!sw.includes(assetVersion))throw Error('Missing service worker build version');
 console.log('PASS: production public config, public Google signup, Pages files, local OAuth SDK/license, CSP, server-source exclusion; account deletion '+(config.accountDeletionEnabled?'ON':'OFF'));

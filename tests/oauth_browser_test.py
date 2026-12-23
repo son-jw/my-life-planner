@@ -124,6 +124,8 @@ def route_all(route):
         respond(route, state.get("allowed", True))
     elif url.path == "/rest/v1/mlp_backups":
         respond(route, [])
+    elif url.path == "/functions/v1/todo-push":
+        respond(route, {"configured": False, "enabled": False})
     elif url.path.startswith("/rest/v1/"):
         assert request.method == "GET", "OAuth must never modify business data"
         identifier = state["candidate"] if request.headers["authorization"] == "Bearer oauth-token" else "existing-owner"
@@ -195,7 +197,8 @@ try:
         page.get_by_role("button", name="Google로 계속하기", exact=True).click()
         page.wait_for_url(cloud + "/auth/v1/authorize?*")
         page.goto(base + "?code=fixture-code")
-        expect(page.locator(".hero")).to_be_visible()
+        expect(page.locator("[data-account-id]")).to_have_text("existing-owner")
+        assert page.url == base + "#settings", "OAuth preserves the requested app destination"
         settings()
         assert backup() == before
 
@@ -205,7 +208,7 @@ try:
         page.get_by_role("button", name="Google로 계속하기", exact=True).click()
         page.wait_for_url(cloud + "/auth/v1/authorize?*")
         page.goto(base + "?code=fixture-code")
-        expect(page.locator(".hero")).to_be_visible()
+        expect(page.locator("[data-account-id]")).to_have_text("new-google-user")
         page.goto(base + "#settings")
         expect(page.locator("[data-account-id]")).to_have_text("new-google-user")
         assert all(not rows for rows in backup().values())
@@ -291,7 +294,7 @@ try:
         page.get_by_role("button", name="Google로 계속하기", exact=True).click()
         page.wait_for_url(cloud + "/auth/v1/authorize?*")
         page.goto(base + "?code=fixture-code")
-        expect(page.locator(".hero")).to_be_visible()
+        expect(page.locator("[data-account-id]")).to_have_text("new-google-user")
         page.goto(base + "#settings")
         expect(page.get_by_text("Google로 가입·로그인", exact=True)).to_be_visible()
         expect(page.locator("[data-account-id]")).to_have_text("new-google-user")

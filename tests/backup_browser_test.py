@@ -36,6 +36,7 @@ def route_all(route):
     elif url.hostname=='backup-browser-test.supabase.co':
         if url.path=='/auth/v1/user':respond(route,{'id':user,'email':'backup@example.test','email_confirmed_at':'2026-12-23T00:00:00Z','identities':[{'provider':'google','user_id':user}]})
         elif url.path.endswith('/mlp_check_access'):respond(route,True)
+        elif url.path=='/functions/v1/todo-push':respond(route,{'configured':False,'enabled':False})
         elif url.path=='/rest/v1/mlp_backups':
             if state.get('status_error'):respond(route,{'message':'private-server-message'},500)
             else:respond(route,state['manifest'])

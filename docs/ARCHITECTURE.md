@@ -3,7 +3,7 @@
 ## 현재 아키텍처
 
 브라우저 (HTML/CSS/ESM) → store.js → Supabase Auth + PostgREST → PostgreSQL RLS.
-체험은 별도 DemoStore → localStorage. 클라우드 데이터에 대한 localStorage 캐시 없음. 앱 세션은 sessionStorage이며 저장·갱신의 소유자는 CloudStore 하나입니다. Google OAuth는 공식 `@supabase/auth-js`의 로컬 번들로 PKCE를 처리합니다. SDK 임시 세션은 메모리에 두고 verifier만 탭에 보관하며, 서버 사용자/identity 검증 후 앱 세션을 저장합니다. SDK 자동 갱신·URL 자동 감지를 끄고 독립 refresh 요청도 차단합니다. 외부 CDN은 사용하지 않습니다. `core.js`는 순수 로직, `store.js`는 데이터 경계, `oauth.js`는 복귀 URL/오류 처리, `app.js`는 화면과 동작입니다. 모든 사용자 문자열은 HTML 이스케이프 적용, 스티커는 허용된 ID만 사용. SVG는 자체 제작한 벡터 리소스.
+체험은 별도 DemoStore → localStorage. 클라우드 데이터에 대한 localStorage 캐시 없음. 앱 세션은 기본 sessionStorage, 개인 기기 로그인 유지에 동의한 경우만 localStorage이며 저장·갱신의 소유자는 CloudStore 하나입니다. Google OAuth는 공식 `@supabase/auth-js`의 로컬 번들로 PKCE를 처리합니다. SDK 임시 세션은 메모리에 두고 verifier만 선택한 인증 저장소에 임시 보관하며, 서버 사용자/identity 검증 후 앱 세션을 저장합니다. SDK 자동 갱신·URL 자동 감지를 끄고 독립 refresh 요청도 차단합니다. 외부 CDN은 사용하지 않습니다. `core.js`는 순수 로직, `store.js`는 데이터 경계, `oauth.js`는 복귀 URL/오류 처리, `app.js`는 화면과 동작입니다. 모든 사용자 문자열은 HTML 이스케이프 적용, 스티커는 허용된 ID만 사용. SVG는 자체 제작한 벡터 리소스.
 
 ## DB (구현)
 
@@ -30,6 +30,8 @@
 서버 자동 JSON 백업은 현재 구현했습니다. Cron → 일회용 작업 토큰 → Edge의 서비스 전용 INVOKER RPC → 사용자별 비공개 Storage 순서이며, 메타데이터/파일 모두 본인 읽기 전용 RLS를 적용합니다. 설정의 상태/다운로드는 CloudStore를 통해 처리하고 복원은 기존 미리보기/원자적 병합을 재사용합니다. [상세 구조·운영 검증](AUTOMATIC_BACKUPS.md)을 참조합니다.
 
 ## 후속 개발 제안 (미구현)
+
+PWA 설치·안전한 오프라인 안내·개인 기기 세션 유지 선택과 08시 개인 TODO 푸시를 구현했습니다. 구독/작업/키는 private 테이블, 사용자 요청은 Edge의 Auth+기존 접근 검사, 예약 작업은 일회용 토큰을 사용합니다. 현재 범위와 실제 기기 검증은 [PWA·푸시 안내](PWA_PUSH_GUIDE.md)를 따릅니다. 그룹 일정과 채팅은 별도 후속입니다.
 
 | 버전 | 기능 | 주요 데이터 |
 |---|---|---|

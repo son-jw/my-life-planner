@@ -3,3 +3,6 @@ verify_jwt = true
 [functions.daily-backup]
 # Database-issued, short-lived one-use job tokens are verified inside the handler.
 verify_jwt = false
+[functions.todo-push]
+# User requests verify Auth; scheduler/receipts verify short-lived private job tokens.
+verify_jwt = false

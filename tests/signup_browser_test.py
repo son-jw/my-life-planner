@@ -39,7 +39,10 @@ try:
         browser = pw.chromium.launch(
             headless=True, executable_path=os.environ.get("MLP_CHROMIUM") or None,
         )
-        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        # This legacy Auth harness aliases a subdirectory through request routes.
+        # Real SW/subdirectory/offline behavior is covered by pwa_browser_test.py.
+        context = browser.new_context(viewport={"width": 1280, "height": 900}, service_workers="block")
+        page = context.new_page()
         errors, calls, pending, unexpected_cloud = [], [], [], []
         state = {"mode": "confirmation", "allowed": False, "hold": False}
         page.on("pageerror", lambda error: errors.append(str(error)))

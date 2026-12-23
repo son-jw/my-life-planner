@@ -56,7 +56,7 @@ git push -u origin main
    - `.env.example`은 예제이며 자동으로 로드되지 않습니다. 여기에 값을 넣거나 Supabase에서 계정을 생성하는 것만으로 배포 사이트의 연결 설정이 채워지지는 않습니다.
    - 변수 변경 후에는 아래 Run workflow로 새 빌드와 배포를 실행해야 사이트에 반영됩니다.
 4. Settings → Pages → Build and deployment → Source: GitHub Actions 선택.
-5. 승인된 범위에서 Actions → Test and deploy My Life Planner → Run workflow(또는 main push). Node 22에서 `npm ci` → `npm test` → `npm run test:rls` → `npm run test:owner` → `npm run test:google-signup` → `npm run test:backup` → `npm run test:daily-backup` → `npm run build` → `npm run verify:build` 통과 후 `dist/`만 배포합니다. 공개 설정과 `googleOnly:true`, `privateGoogleOnly:false`가 필요합니다. workflow는 `GOOGLE_ONLY=true`, `PRIVATE_GOOGLE_ONLY=false`를 고정합니다. DB 마이그레이션/Edge Function 배포는 수행하지 않습니다.
+5. 승인된 범위에서 Actions → Test and deploy My Life Planner → Run workflow(또는 main push). Node 22에서 `npm ci` → `npm test` → `npm run test:rls` → `npm run test:owner` → `npm run test:google-signup` → `npm run test:backup` → `npm run test:daily-backup` → `npm run test:push` → `npm run build` → `npm run verify:build` 통과 후 `dist/`만 배포합니다. 공개 설정과 `googleOnly:true`, `privateGoogleOnly:false`가 필요합니다. workflow는 `GOOGLE_ONLY=true`, `PRIVATE_GOOGLE_ONLY=false`를 고정합니다. DB 마이그레이션/Edge Function 배포는 수행하지 않습니다.
 6. `https://YOUR_ACCOUNT.github.io/my-life-planner/` 접속. 상대 경로 및 hash routing을 사용해 하위 경로에서도 작동합니다.
 7. 기존 Google 가입/로그인·PKCE 복귀와 세션 갱신을 확인합니다. 현재는 Google 전용이며 이메일 가입/인증 메일/비밀번호 재설정 UI는 운영에서 제공하지 않습니다. 기존 관리자 설정은 반복 저장하지 않습니다.
 8. 회원 탈퇴는 기본 비활성화입니다. `ACCOUNT_DELETION_ENABLED` Repository Variable은 미설정 또는 `false`로 유지합니다. Pages 배포로 Edge Function이 배포되지는 않습니다. [별도 검증·활성화 절차](auth/03_ACCOUNT_DELETION_RELEASE_CHECKLIST.md)를 완료하고 승인받은 후에만 활성화합니다.
@@ -85,7 +85,7 @@ Actions 배포 대신 브랜치 배포를 원한다면 먼저 `npm run build`를
 
 - JSON 내보내기를 정기적으로 안전한 저장소에 보관합니다. `20261223041632_atomic_backup_restore.sql` 적용 후 설정에서 기존 v1 파일을 검증·미리보기·병합 복원할 수 있습니다. DB 전체/Auth 계정 백업과 동등하지 않으며 서버 자동 백업의 별도 SQL/Edge 배포와 endpoint 지정은 [자동 백업 운영 문서](AUTOMATIC_BACKUPS.md)를 따릅니다. 현재 운영에는 적용했습니다. 시점 복원은 제공하지 않습니다.
 - Supabase 무료 플랜의 백업/중지 및 저장 한도를 공식 페이지에서 확인. 20년 운영을 보장하지 않습니다.
-- 실제 데이터는 브라우저 메모리와 Supabase에 저장되며 토큰은 탭의 sessionStorage에 보관됩니다. 로그인 중인 탭을 공용 PC에 방치하지 마세요. 다중 탭 및 장기 세션 관리 고도화는 후속 개발.
+- 실제 데이터는 브라우저 메모리와 Supabase에 저장되며 토큰은 기본 탭의 sessionStorage, 개인 기기 로그인 유지 동의 시 localStorage에 보관됩니다. PWA·푸시는 별도 [마이그레이션/Edge/기기 검증](PWA_PUSH_GUIDE.md)이 필요하며 현재 운영 서버 초기화는 완료했습니다. 로그인 중인 탭을 공용 PC에 방치하지 마세요. 다중 탭 및 장기 세션 관리 고도화는 후속 개발.
 - CSP, 텍스트 이스케이프, 허용 목록 및 RLS를 적용했지만 전문 보안 감사를 수행한 것은 아닙니다.
 
 공식 참고: https://supabase.com/docs/guides/database/postgres/row-level-security · https://supabase.com/docs/guides/getting-started/api-keys · https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site

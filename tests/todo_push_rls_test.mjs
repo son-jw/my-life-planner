@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {dirname,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {PGlite} from '@electric-sql/pglite';
+import webpush from 'web-push';
+async function expand(file){const out=[];for(const l of (await readFile(file,'utf8')).split(/\r?\n/))out.push(l.startsWith('\\ir ')?await expand(resolve(dirname(file),l.slice(4))):l);return out.join('\n');}
+const db=new PGlite(),uid=n=>`00000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
+const q=async(s,a=[])=>(await db.query(s,a)).rows;
+const rpc=async(name,args)=>(await q(`select public.${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) r`,args))[0].r;
+async function role(r){await db.exec('reset role;set role '+r);}
+const sub=n=>({endpoint:'https://fcm.googleapis.com/fcm/send/fixture-'+n,keys:{p256dh:'A'.repeat(87),auth:'B'.repeat(22)}});
+try{
+ await db.exec(await expand(fileURLToPath(new URL('./signup_rls.sql',import.meta.url))));
+ await db.exec(`create role service_role nologin bypassrls;create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text);alter table storage.objects enable row level security;grant usage on schema storage to service_role,authenticated,anon;grant all on storage.objects to service_role,authenticated,anon;
+ create schema net;create table net.requests(id bigserial,url text,body jsonb);create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int) returns bigint language sql as $$insert into net.requests(url,body) values(url,body) returning id$$;grant insert,select on net.requests to service_role;grant usage on sequence net.requests_id_seq to service_role;
+ create schema cron;create function cron.schedule(text,text,text) returns bigint language sql as $$select 1::bigint$$;`);
+ for(const f of ['202612220001_private_google_owner.sql','20261223015555_public_google_signup.sql','20261223052315_daily_server_backups.sql','20261223072632_pwa_todo_push.sql'])await db.exec(await readFile(new URL('../supabase/migrations/'+f,import.meta.url),'utf8'));
+ for(const n of [7,8,9]){await q("insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values($1,$2,now(),'{\"provider\":\"google\"}')",[uid(n),`push${n}@example.test`]);await q("insert into auth.identities(id,user_id,provider,identity_data) values(gen_random_uuid(),$1,'google',$2::jsonb)",[uid(n),JSON.stringify({email:`push${n}@example.test`,email_verified:n!==9})]);}
+ await q("insert into public.tasks(user_id,title,due_date,status) values($1,'Due fixture',(now() at time zone 'Asia/Seoul')::date,'open'),($2,'Future fixture',current_date+10,'open'),($2,'Done fixture',current_date,'done'),($2,'No date fixture',null,'open')",[uid(7),uid(8)]);
+ const before=await q('select to_jsonb(t) r from public.tasks t order by id');
+ await q("update mlp_private.push_configuration set endpoint='https://aaaaaaaaaaaaaaaaaaaa.supabase.co/functions/v1/todo-push'");
+ await role('service_role');const keys=webpush.generateVAPIDKeys();assert.deepEqual(await rpc('mlp_push_keys',[keys.publicKey,keys.privateKey]),keys);const other=webpush.generateVAPIDKeys();assert.deepEqual(await rpc('mlp_push_keys',[other.publicKey,other.privateKey]),keys,'keys are stable');
+ assert.equal((await rpc('mlp_push_user',[uid(7),uid(77),'status'])).enabled,false);
+ for(const n of [7,8])assert.equal((await rpc('mlp_push_user',[uid(n),uid(n*10),'register',JSON.stringify(sub(n))])).enabled,true);
+ assert.equal((await rpc('mlp_push_user',[uid(8),uid(70),'status'])).enabled,false,'cannot see another owner device');
+ await assert.rejects(()=>rpc('mlp_push_user',[uid(9),uid(90),'register',JSON.stringify(sub(9))]));
+ for(const ep of ['http://127.0.0.1/a','https://fcm.googleapis.com.evil.test/a','https://fcm.googleapis.com:443/a','https://fcm.googleapis.com@evil.test/a'])await assert.rejects(()=>rpc('mlp_push_user',[uid(7),uid(71),'register',JSON.stringify({...sub(7),endpoint:ep})]));
+ for(const r of ['authenticated','anon']){await role(r);for(const sql of ['select * from mlp_private.push_configuration','select * from mlp_private.push_devices','select * from mlp_private.push_jobs','select public.mlp_push_keys()','select public.mlp_push_user(null,null,\'status\')','select public.mlp_push_claim(null,null)','select public.mlp_push_receipt(null,null)','select mlp_private.enqueue_todo_push()'])await assert.rejects(()=>q(sql));}
+ await role('postgres');assert.equal((await q('select mlp_private.enqueue_todo_push() n'))[0].n,1);assert.equal((await q('select mlp_private.enqueue_todo_push() n'))[0].n,0);
+ const job=(await q("select * from mlp_private.push_jobs where kind='daily'"))[0];assert.equal(job.device_id,uid(70));
+ await role('service_role');assert.equal(await rpc('mlp_push_claim',[job.id,uid(99)]),null);const claimed=await rpc('mlp_push_claim',[job.id,job.token]);assert.equal(claimed.subscription.endpoint,sub(7).endpoint);assert.equal(await rpc('mlp_push_claim',[job.id,job.token]),null);
+ assert.equal(await rpc('mlp_push_receipt',[job.id,uid(99)]),false);assert.equal(await rpc('mlp_push_finish',[job.id,job.token,'accepted']),true);assert.equal(await rpc('mlp_push_receipt',[job.id,job.receipt_token]),true);assert.equal((await rpc('mlp_push_user',[uid(7),uid(70),'status'])).last_result,'displayed');
+ const test=await rpc('mlp_push_user',[uid(7),uid(70),'test']);assert.ok(test.job_id);await assert.rejects(()=>rpc('mlp_push_user',[uid(7),uid(70),'test']));
+ await rpc('mlp_push_user',[uid(7),uid(70),'disable']);await role('postgres');const pending=(await q('select * from mlp_private.push_jobs where id=$1',[test.job_id]))[0];await role('service_role');assert.deepEqual(await rpc('mlp_push_claim',[pending.id,pending.token]),{skip:true});
+ await rpc('mlp_push_user',[uid(7),uid(70),'register',JSON.stringify(sub(7))]);await role('postgres');await q("update mlp_private.push_jobs set status='failed' where id=$1",[job.id]);assert.equal((await q('select mlp_private.enqueue_todo_push() n'))[0].n,1);const retry=(await q('select * from mlp_private.push_jobs where id=$1',[job.id]))[0];assert.equal(retry.attempts,2);assert.notEqual(retry.token,job.token);
+ await q("update mlp_private.push_jobs set status='processing',expires_at=now()-interval '1 second' where id=$1",[job.id]);assert.equal((await q('select mlp_private.enqueue_todo_push() n'))[0].n,0);assert.equal((await q('select status from mlp_private.push_jobs where id=$1',[job.id]))[0].status,'unknown');
+ assert.deepEqual(await q('select to_jsonb(t) r from public.tasks t order by id'),before);
+ console.log('PASS: private device/key/job isolation, verified user binding, provider validation, KST due-task filtering, once/day queue, claim/receipt tokens, OFF/throttle, confirmed retry vs unknown, unchanged business data; Auth/net/cron stubs');
+}finally{await db.close();}

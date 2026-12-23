@@ -22,7 +22,7 @@
 
 ## 세션과 복귀 주소
 
-공식 `@supabase/auth-js` 2.120.1의 로컬 번들로 PKCE를 처리합니다. OAuth verifier는 같은 탭의 sessionStorage에 임시 저장합니다. 로그인 세션과 refresh는 CloudStore가 단독 관리하며 Google provider token은 저장하지 않습니다. 콜백 코드·오류·토큰은 주소에서 지우고 서버 확인 UUID가 일치해야 세션을 수용합니다.
+공식 `@supabase/auth-js` 2.120.1의 로컬 번들로 PKCE를 처리합니다. OAuth verifier는 기본 같은 탭의 sessionStorage에 임시 저장하며, 개인 기기 로그인 유지 선택 시 localStorage를 사용합니다. 설치 앱·푸시 클릭 복귀와 세션 유지 범위는 [PWA·푸시 안내](PWA_PUSH_GUIDE.md)를 따릅니다. 로그인 세션과 refresh는 CloudStore가 단독 관리하며 Google provider token은 저장하지 않습니다. 콜백 코드·오류·토큰은 주소에서 지우고 서버 확인 UUID가 일치해야 세션을 수용합니다.
 
 - Google 제공자 콜백: `https://zcoqqnbqzafhhtqlsfiv.supabase.co/auth/v1/callback`
 - 앱 복귀: `https://son-jw.github.io/my-life-planner/`

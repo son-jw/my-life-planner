@@ -13,7 +13,8 @@
     "test:owner": "node tests/private_owner_rls_test.mjs",
     "test:google-signup": "node tests/public_google_rls_test.mjs",
     "test:backup": "node tests/backup_rls_test.mjs",
-    "test:daily-backup": "node tests/daily_backup_rls_test.mjs"
+    "test:daily-backup": "node tests/daily_backup_rls_test.mjs",
+    "test:push": "node tests/todo_push_rls_test.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "web-push": "3.6.7"
   }
 }

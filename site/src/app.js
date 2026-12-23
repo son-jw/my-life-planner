@@ -2,6 +2,8 @@ import {config} from './config.js';
 import {DemoStore,CloudStore} from './store.js';
 import {readAuthCallback,oauthMessage} from './oauth.js';
 import {parseBackup,makeBackup,planRestore,TABLE_LABELS,MAX_BACKUP_BYTES} from './backup.js';
+import {initializePwa,installationStatus,installPwa,updatePwa,pushSupported,enablePush,disablePush,pushState,testPush} from './pwa.js';
+import {rememberDevice} from './session-storage.js';
 import {MOODS,iso,parseDate,addDays,shiftMonth,daysBetween,dday,monthGrid,weekGrid,progress,sortTasks,esc,safeMood,blankData,validateConfig} from './core.js';
 const authCallback=readAuthCallback(location.href);
 if(authCallback)history.replaceState(null,'',authCallback.cleanUrl);
@@ -10,6 +12,7 @@ const nav=[['home','⌂','홈'],['diary','▤','다이어리'],['calendar','▦'
 let authMode='login';
 let restorePreview=null;
 let serverBackups={store:null,rows:null,error:'',loading:false},serverBackupTimer;
+let pushUi={store:null,data:null,error:'',loading:false},pushPoll;
 let store=null,data=blankData(),date=iso(),view='month',filter='open',modal=null,mood='calm',busy=false,toastTimer,theme=localStorage.getItem('mlp.theme')==='light'?'light':'dark';
 const h=esc, today=()=>iso(), fmt=s=>s?parseDate(s).toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric',weekday:'short'}):'미정',short=s=>s?s.slice(5).replace('-','.'):'미정', get=(t,id)=>data[t].find(x=>x.id===id), list=(xs,fn,empty='아직 기록이 없습니다.')=>xs.length?xs.map(fn).join(''):`<p class="empty">${h(empty)}</p>`;
 const cat=(m='happy',cls='')=>`<img class="cat ${cls}" src="./assets/stickers/${safeMood(m)}.svg" alt="${h(MOODS[safeMood(m)])}">`;
@@ -25,7 +28,7 @@ function changeTheme(){theme=theme==='dark'?'light':'dark';localStorage.setItem(
 document.documentElement.dataset.theme=theme;
 function loginScreen(message='',email=''){
   const privateMode=config.privateGoogleOnly===true,googleOnly=privateMode||config.googleOnly!==false,signingUp=!googleOnly&&authMode==='signup';
-  const form=validateConfig(config)?googleOnly?`<p class="notice">${privateMode?'지정된 Google 계정으로만 사용할 수 있는 개인 공간입니다.':'Google 계정으로 누구나 시작할 수 있습니다. 처음 이용하면 자동으로 가입되며, 내 기록은 나만 볼 수 있습니다.'}</p>${button('Google로 계속하기','google-login','','google-button wide')}`:`<form id="${signingUp?'signup-form':'login-form'}">
+  const form=validateConfig(config)?googleOnly?`<p class="notice">${privateMode?'지정된 Google 계정으로만 사용할 수 있는 개인 공간입니다.':'Google 계정으로 누구나 시작할 수 있습니다. 처음 이용하면 자동으로 가입되며, 내 기록은 나만 볼 수 있습니다.'}</p><label class="field remember-device"><span><input type="checkbox" id="remember-device" ${localStorage.getItem('mlp.remember-device')==='true'?'checked':''}> 이 개인 기기에서 로그인 유지</span></label><p class="fine">공용 기기에서는 선택하지 마세요. 로그아웃하면 저장된 로그인도 삭제합니다.</p>${button('Google로 계속하기','google-login','','google-button wide')}`:`<form id="${signingUp?'signup-form':'login-form'}">
     ${label('이메일',input('email',email,'email','required autocomplete="username"'))}
     ${label('비밀번호',input('password','','password',signingUp?'required minlength="8" autocomplete="new-password" aria-describedby="signup-password-help"':'required autocomplete="current-password"'))}
     ${signingUp?`<p class="fine" id="signup-password-help">비밀번호는 8자 이상 입력해 주세요.</p><p class="fine">이메일 인증 후 나만의 다이어리를 사용할 수 있습니다.</p>${label('비밀번호 확인',input('passwordConfirm','','password','required minlength="8" autocomplete="new-password"'))}`:''}
@@ -65,7 +68,7 @@ async function start(s){
     loginScreen(e.code==='access_pending'?denied:'데이터를 불러오지 못했습니다: '+e.message);
   }
 }
-function render(){if(!store){loginScreen();return;}const p=page();root.innerHTML=`<div class="shell"><aside class="sidebar"><a href="#home" class="brand">${cat('happy')}<div>My Life Planner<small>YOUR LITTLE UNIVERSE</small></div></a><p class="nav-label">WORKSPACE</p><nav aria-label="주 메뉴">${nav.map(([r,i,t])=>`<a href="#${r}" class="nav ${p===r?'active':''}" ${p===r?'aria-current="page"':''}><span class="nav-icon">${i}</span>${t}</a>`).join('')}</nav><div class="sidebar-bottom"><div class="quote">${cat('study')}<span>천천히, 꾸준히.<br><b>나의 속도로 성장하기</b></span></div><small>${store.mode==='demo'?'LOCAL DEMO · 체험':'PRIVATE · 개인 공간'}</small></div></aside><main class="main"><header class="topbar"><div><span class="eyebrow">MY PERSONAL SPACE</span><strong>${h(nav.find(n=>n[0]===p)[2])}</strong></div><div class="top-actions">${store.mode==='demo'?'<span class="demo-tag">체험 모드</span>':''}<span class="top-date">${h(fmt(today()))}</span>${button(theme==='dark'?'☀':'☾','theme','aria-label="테마 전환"','icon-btn')}${button('로그아웃','logout','','small')}</div></header><div class="content">${({home:home,diary:diary,calendar:calendar,tasks:tasks,goals:goals,habits:habits,review:review,settings:settings})[p]()}</div></main><nav class="mobile-nav" aria-label="모바일 메뉴">${nav.map(([r,i,t])=>`<a href="#${r}" class="${p===r?'active':''}"><span>${i}</span>${t}</a>`).join('')}</nav></div>`;if(p==='settings'&&store.mode==='cloud'&&serverBackups.store!==store)void refreshServerBackups(store);}
+function render(){if(!store){loginScreen();return;}const p=page();root.innerHTML=`<div class="shell"><aside class="sidebar"><a href="#home" class="brand">${cat('happy')}<div>My Life Planner<small>YOUR LITTLE UNIVERSE</small></div></a><p class="nav-label">WORKSPACE</p><nav aria-label="주 메뉴">${nav.map(([r,i,t])=>`<a href="#${r}" class="nav ${p===r?'active':''}" ${p===r?'aria-current="page"':''}><span class="nav-icon">${i}</span>${t}</a>`).join('')}</nav><div class="sidebar-bottom"><div class="quote">${cat('study')}<span>천천히, 꾸준히.<br><b>나의 속도로 성장하기</b></span></div><small>${store.mode==='demo'?'LOCAL DEMO · 체험':'PRIVATE · 개인 공간'}</small></div></aside><main class="main"><header class="topbar"><div><span class="eyebrow">MY PERSONAL SPACE</span><strong>${h(nav.find(n=>n[0]===p)[2])}</strong></div><div class="top-actions">${store.mode==='demo'?'<span class="demo-tag">체험 모드</span>':''}<span class="top-date">${h(fmt(today()))}</span>${button(theme==='dark'?'☀':'☾','theme','aria-label="테마 전환"','icon-btn')}${button('로그아웃','logout','','small')}</div></header><div class="content">${({home:home,diary:diary,calendar:calendar,tasks:tasks,goals:goals,habits:habits,review:review,settings:settings})[p]()}</div></main><nav class="mobile-nav" aria-label="모바일 메뉴">${nav.map(([r,i,t])=>`<a href="#${r}" class="${p===r?'active':''}"><span>${i}</span>${t}</a>`).join('')}</nav></div>`;if(p==='settings'&&store.mode==='cloud'&&serverBackups.store!==store)void refreshServerBackups(store);if(p==='settings'&&store.mode==='cloud'&&pushUi.store!==store)void refreshPush();}
 function heading(k,title,sub,action=''){return `<div class="page-heading"><div><p class="eyebrow">${k}</p><h1>${title}</h1><p class="muted">${sub}</p></div>${action}</div>`;}
 function panel(title,body,action=''){return `<section class="panel"><div class="panel-head"><h2>${title}</h2>${action}</div>${body}</section>`;}
 function taskRow(t){return `<article class="task-row ${t.status==='done'?'done':''}"><button type="button" class="check ${t.status==='done'?'checked':''}" aria-label="${t.status==='done'?'미완료로 변경':'완료 처리'}: ${h(t.title)}" data-action="toggle-task" data-id="${h(t.id)}">${t.status==='done'?'✓':''}</button><div class="row-grow"><b>${h(t.title)}</b><small>${h(t.due_date?short(t.due_date)+' · '+dday(t.due_date):'마감일 없음')}${t.goal_id&&get('goals',t.goal_id)?' · '+h(get('goals',t.goal_id).title):''}</small></div><span class="priority p${h(t.priority)}">${h(t.priority)}${h(t.priority_order)}</span>${button('⋯','edit-task',`data-id="${h(t.id)}" aria-label="할 일 수정"`,'icon-btn')}</article>`;}
@@ -93,6 +96,8 @@ function settings(){return heading('MAKE IT YOURS','설정','나의 데이터와
   +panel('계정 및 테마',`<p>${h(store.user.email||'개인 계정')}</p><p class="muted">${store.mode==='demo'?'로컬 체험 모드 · 서버로 전송되지 않습니다.':'Supabase 로그인 모드 · 개인 데이터는 RLS로 보호합니다.'}</p>${button('테마 전환','theme')}`)
   +panel('데이터 백업',`<p class="muted">JSON 백업을 내려받거나 가져올 수 있습니다. 복원은 현재 계정에 없는 기록만 추가하며 기존 기록은 덮어쓰지 않습니다. 파일에는 개인 기록이 포함되므로 안전하게 보관하세요.</p>${button('JSON 내보내기','export','','primary')}${button('백업 JSON 가져오기','import-backup')}<input id="backup-file" type="file" accept=".json,application/json" aria-label="복원할 JSON 백업" hidden><p class="fine">My Life Planner v1 형식 · 최대 10MB / 10,000개 기록</p>${store.mode==='demo'?button('체험 데이터 초기화','reset-demo','','danger'):''}`)
   +panel('서버 자동 백업',`<p class="muted">매일 한국시간 새벽 3시에 자동 백업합니다. 성공한 백업은 최근 7개를 보관하며 실패 시 3시 45분까지 재시도합니다. 앱을 열어 두지 않아도 됩니다.</p>${store.mode==='demo'?'<p class="notice">체험 기록은 서버 자동 백업 대상이 아닙니다. JSON 내보내기로 보관해 주세요.</p>':`<div id="server-backups" aria-live="polite">${serverBackupMarkup()}</div>${button('백업 상태 새로고침','refresh-server-backups')}`}<p class="fine">일기·목표·할 일·일정·습관·실천 기록을 보관합니다. 계정과 사진은 포함하지 않습니다. 같은 Supabase 프로젝트의 비공개 저장소이므로 중요한 백업은 별도 장소에도 내려받아 보관하세요.</p>`)
+  +panel('앱 설치',`<div id="pwa-install">${installMarkup()}</div>`)
+  +panel('아침 TODO 알림',`<p class="muted">매일 한국시간 오전 8시에 오늘 및 기한 지난 미완료 할 일이 있을 때 이 기기로 알림을 보냅니다. 기한 없는 할 일·일기 본문은 포함하지 않습니다. 잠금 화면에는 제목 대신 안내 문구만 표시합니다.</p>${store.mode==='demo'?'<p>Google 로그인 후 이 기기의 알림을 연결할 수 있습니다.</p>':`<div id="push-state" aria-live="polite">${pushMarkup()}</div>`}<p class="fine">통신·절전·방해 금지 설정에 따라 수신이 늦어질 수 있습니다. Supabase 프로젝트가 중지되면 발송도 중단됩니다.</p>`)
   +googleAccountPanel()
   +accountDeletionPanel()
   +panel('다음 버전 예정',`<p class="muted">커리어·자격증, 재무·예산·자산·저축, 여행, 사진 갤러리, 사용자 정의 게시판, 이력서 생성 및 선택적 AI 연동은 현재 버전에서 제공되지 않습니다.</p><small>My Life Planner v0.1.0 · 핵심 다이어리 MVP</small>`);}
@@ -167,6 +172,44 @@ async function prepareBackup(file){
   }catch(error){notify(error.message||'백업 파일을 확인해 주세요.',true);}
   finally{busy=false;}
 }
+function installMarkup(){
+  const s=installationStatus();
+  return `<p>${s.installed?'홈 화면 앱으로 실행 중입니다.':'Android Chrome 메뉴 → 홈 화면에 추가 → 설치를 선택해 앱처럼 사용할 수 있습니다.'}</p>${s.canInstall?button('홈 화면에 설치','install-pwa','','primary'):''}${s.updateReady?button('새 버전으로 업데이트','update-pwa'):''}<p class="fine">네트워크 연결이 있어야 기록을 불러오고 저장할 수 있습니다. iPhone은 Safari에서 홈 화면에 추가한 뒤 알림을 허용하세요.</p>`;
+}
+function pushMarkup(){
+  if(!pushSupported())return '<p class="notice">이 환경에서는 푸시를 지원하지 않습니다. Android Chrome 또는 지원되는 홈 화면 앱으로 열어 주세요.</p>';
+  if(pushUi.store!==store||pushUi.loading)return '<p>알림 상태를 확인하는 중입니다…</p>';
+  const d=pushUi.data,time=s=>s?new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}):'아직 없음';
+  if(pushUi.error)return `<p class="notice" role="alert">${h(pushUi.error)}</p>${button('알림 상태 새로고침','push-refresh')}`;
+  if(!d?.configured)return `<p class="notice">푸시 서버를 준비 중입니다.</p>${button('알림 상태 새로고침','push-refresh')}`;
+  const state={registered:'기기 연결됨',disabled:'수신 해제',accepted:'발송 서비스 접수 · 기기 표시 확인 대기',displayed:'기기 알림 표시 확인',failed:'발송 실패',unknown:'발송 결과 확인 불가',expired:'구독 만료 · 다시 연결 필요'}[d.last_result]||'미연결';
+  return `<p><b>이 기기: ${d.enabled?'수신 ON':'수신 OFF'}</b> · ${h(state)}</p><p class="fine">마지막 발송 접수: ${h(time(d.last_sent_at))}<br>마지막 기기 표시 응답: ${h(time(d.last_displayed_at))} (한국시간)</p>${button(d.enabled?'알림 연결 다시 확인':'이 기기 알림 켜기','push-enable','','primary')}${d.enabled?button('알림 끄기','push-disable')+button('테스트 알림 보내기','push-test'):''}${button('알림 상태 새로고침','push-refresh')}<p class="fine">테스트는 1분에 한 번, 하루 5회까지 가능합니다. 표시 확인은 기기의 알림 표시 API 응답이며 실제 읽음 여부와는 다릅니다.</p>`;
+}
+function updatePwaWidgets(){const el=document.querySelector('#pwa-install');if(el)el.innerHTML=installMarkup();}
+let pushPollBudget=0;
+async function refreshPush(){
+  const current=store;if(!current||current.mode!=='cloud'||(pushUi.store===current&&pushUi.loading))return;
+  clearTimeout(pushPoll);pushUi={...pushUi,store:current,loading:true,error:''};
+  const show=()=>{const el=document.querySelector('#push-state');if(store===current&&el)el.innerHTML=pushMarkup();};show();
+  try{const d=await pushState(current);if(store!==current)return;pushUi={store:current,data:d,loading:false,error:''};}
+  catch(error){if(store!==current)return;pushUi={store:current,data:null,loading:false,error:error.message};}
+  show();if(pushPollBudget-->0&&page()==='settings'&&pushUi.data?.enabled)pushPoll=setTimeout(()=>{if(store===current&&page()==='settings')void refreshPush();},5000);
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-action]');if(!b||busy)return;const a=b.dataset.action;
+  if(a==='install-pwa'){await installPwa();updatePwaWidgets();return;}
+  if(a==='update-pwa'){if(canLeave())updatePwa();return;}
+  if(!['push-enable','push-disable','push-test','push-refresh'].includes(a)||store?.mode!=='cloud')return;
+  if(a==='push-refresh'){await refreshPush();return;}
+  const current=store;busy=true;b.disabled=true;
+  try{
+    if(a==='push-enable'){await enablePush(current);notify('이 기기의 아침 알림을 연결했습니다. 테스트 알림으로 수신을 확인해 주세요.');}
+    else if(a==='push-disable'){await disablePush(current);notify('이 기기 알림을 해제했습니다.');}
+    else{await testPush(current);pushPollBudget=12;notify('테스트 발송을 요청했습니다. 휴대폰 알림을 확인해 주세요.');}
+    if(store===current)await refreshPush();
+  }catch(error){notify(error.message,true);}finally{busy=false;if(b.isConnected)b.disabled=false;}
+});
+void initializePwa(updatePwaWidgets);
 async function confirmBackupRestore(){
   if(busy||!restorePreview||restorePreview.store!==store)return;
   const current=store,dialog=modal,backup=restorePreview.backup,errorBox=dialog.querySelector('[data-restore-error]');
@@ -209,13 +252,13 @@ document.addEventListener('click',async e=>{
   const linking=b.dataset.action==='google-link';
   if(linking&&store?.mode!=='cloud')return;
   busy=true;b.disabled=true;
-  try{const cloud=linking?store:new CloudStore(config);location.assign(await cloud.startGoogle(location.href,{link:linking}));}
+  try{if(!linking)rememberDevice(document.querySelector('#remember-device')?.checked===true);const cloud=linking?store:new CloudStore(config);location.assign(await cloud.startGoogle(location.href,{link:linking}));}
   catch(error){notify(oauthMessage(error),true);busy=false;b.disabled=false;}
 });
 window.addEventListener('pageshow',event=>{
   if(event.persisted){busy=false;if(validateConfig(config))new CloudStore(config).cancelGoogle();if(store)render();else loginScreen();}
 });
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,id=b.dataset.id;if(busy)return;try{if(a==='auth-signup'||a==='auth-login'){authMode=a==='auth-signup'?'signup':'login';loginScreen();document.querySelector('.login-form input')?.focus();return;}if(a==='theme'){changeTheme();if(!store)loginScreen();else {const x=document.querySelector('[data-action="theme"]');if(x)x.textContent=theme==='dark'?'☀':'☾';}return;}if(a==='demo'){await start(new DemoStore());return;}if(a==='delete-account'){if(!canLeave())return;openDeleteAccount();return;}if(a==='logout'){if(!canLeave())return;try{await store.logout();}catch(e){notify('서버 로그아웃 확인 실패. 로컬 세션은 삭제했습니다.',true);}store=null;data=blankData();closeModal();loginScreen();return;}if(a==='mood'){mood=safeMood(b.dataset.mood);document.querySelectorAll('.mood').forEach(x=>{x.classList.toggle('chosen',x.dataset.mood===mood);x.setAttribute('aria-pressed',String(x.dataset.mood===mood));});const im=document.querySelector('.paper .panel-head img');if(im){im.src=`./assets/stickers/${mood}.svg`;im.alt=MOODS[mood];}return;}if(a==='close-modal'){closeModal();return;}if(a.startsWith('new-')||a.startsWith('edit-')){if(!canLeave())return;edit(a.split('-')[1],id,b.dataset.goal);return;}if(a==='toggle-task'){if(!canLeave())return;const t=get('tasks',id);await mutate(()=>store.save('tasks',{...t,status:t.status==='done'?'open':'done'}),'할 일 상태를 변경했습니다.');return;}if(a==='habit-toggle'){const day=b.dataset.date||today(),habit=get('habits',id);if(!habit||day>today()||day<habit.start_date||!habit.active)return;const l=data.habit_logs.find(x=>x.habit_id===id&&x.log_date===day);await mutate(()=>l?store.remove('habit_logs',l.id):store.save('habit_logs',{habit_id:id,log_date:day}),'습관 기록을 변경했습니다.');return;}if(a==='delete-row'||a==='delete-diary'){if(confirm('이 기록을 삭제할까요? 되돌릴 수 없습니다.'))await mutate(()=>store.remove(a==='delete-diary'?'diary_entries':b.dataset.table,id),'삭제했습니다.');return;}if(a==='task-filter'){filter=b.dataset.filter;render();return;}if(a==='calendar-view'){view=b.dataset.view;render();return;}if(a==='select-cal-date'){setDate(b.dataset.date);return;}if(a==='open-month'){view='month';setDate(b.dataset.date);return;}if(a==='open-diary'){location.hash='diary';return;}if(a==='choose-date'){if(!canLeave())return;date=b.dataset.date;if(page()==='diary')render();else location.hash='diary';return;}if(['prev-day','next-day','today','prev-period','next-period','prev-month','next-month'].includes(a)){if(!canLeave())return;if(a==='today')setDate(today());else if(a.endsWith('period'))movePeriod(a==='prev-period'?-1:1);else if(a.endsWith('month'))setDate(shiftMonth(date,a==='prev-month'?-1:1));else setDate(addDays(date,a==='prev-day'?-1:1));return;}if(a==='export'){download();return;}if(a==='reset-demo'&&store.mode==='demo'&&confirm('체험 데이터를 초기화할까요?')){await mutate(()=>store.reset(),'체험 데이터를 초기화했습니다.');}}catch(e){notify(e.message,true);}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,id=b.dataset.id;if(busy)return;try{if(a==='auth-signup'||a==='auth-login'){authMode=a==='auth-signup'?'signup':'login';loginScreen();document.querySelector('.login-form input')?.focus();return;}if(a==='theme'){changeTheme();if(!store)loginScreen();else {const x=document.querySelector('[data-action="theme"]');if(x)x.textContent=theme==='dark'?'☀':'☾';}return;}if(a==='demo'){await start(new DemoStore());return;}if(a==='delete-account'){if(!canLeave())return;openDeleteAccount();return;}if(a==='logout'){if(!canLeave())return;try{if(store.mode==='cloud')await disablePush(store,{logout:true});await store.logout();}catch(e){notify('서버 로그아웃 확인 실패. 로컬 세션은 삭제했습니다.',true);}store=null;data=blankData();closeModal();loginScreen();return;}if(a==='mood'){mood=safeMood(b.dataset.mood);document.querySelectorAll('.mood').forEach(x=>{x.classList.toggle('chosen',x.dataset.mood===mood);x.setAttribute('aria-pressed',String(x.dataset.mood===mood));});const im=document.querySelector('.paper .panel-head img');if(im){im.src=`./assets/stickers/${mood}.svg`;im.alt=MOODS[mood];}return;}if(a==='close-modal'){closeModal();return;}if(a.startsWith('new-')||a.startsWith('edit-')){if(!canLeave())return;edit(a.split('-')[1],id,b.dataset.goal);return;}if(a==='toggle-task'){if(!canLeave())return;const t=get('tasks',id);await mutate(()=>store.save('tasks',{...t,status:t.status==='done'?'open':'done'}),'할 일 상태를 변경했습니다.');return;}if(a==='habit-toggle'){const day=b.dataset.date||today(),habit=get('habits',id);if(!habit||day>today()||day<habit.start_date||!habit.active)return;const l=data.habit_logs.find(x=>x.habit_id===id&&x.log_date===day);await mutate(()=>l?store.remove('habit_logs',l.id):store.save('habit_logs',{habit_id:id,log_date:day}),'습관 기록을 변경했습니다.');return;}if(a==='delete-row'||a==='delete-diary'){if(confirm('이 기록을 삭제할까요? 되돌릴 수 없습니다.'))await mutate(()=>store.remove(a==='delete-diary'?'diary_entries':b.dataset.table,id),'삭제했습니다.');return;}if(a==='task-filter'){filter=b.dataset.filter;render();return;}if(a==='calendar-view'){view=b.dataset.view;render();return;}if(a==='select-cal-date'){setDate(b.dataset.date);return;}if(a==='open-month'){view='month';setDate(b.dataset.date);return;}if(a==='open-diary'){location.hash='diary';return;}if(a==='choose-date'){if(!canLeave())return;date=b.dataset.date;if(page()==='diary')render();else location.hash='diary';return;}if(['prev-day','next-day','today','prev-period','next-period','prev-month','next-month'].includes(a)){if(!canLeave())return;if(a==='today')setDate(today());else if(a.endsWith('period'))movePeriod(a==='prev-period'?-1:1);else if(a.endsWith('month'))setDate(shiftMonth(date,a==='prev-month'?-1:1));else setDate(addDays(date,a==='prev-day'?-1:1));return;}if(a==='export'){download();return;}if(a==='reset-demo'&&store.mode==='demo'&&confirm('체험 데이터를 초기화할까요?')){await mutate(()=>store.reset(),'체험 데이터를 초기화했습니다.');}}catch(e){notify(e.message,true);}});
 document.addEventListener('submit',async e=>{const f=e.target;if(!['login-form','signup-form','delete-account-form','diary-form','edit-form'].includes(f.id))return;e.preventDefault();if(busy)return;const v=Object.fromEntries(new FormData(f));if(f.id==='delete-account-form'){await submitDeleteAccount(f,v);return;}if(f.id==='login-form'||f.id==='signup-form'){await submitAuth(f,v);return;}if(f.id==='diary-form'){await mutate(()=>store.save('diary_entries',{...(f.dataset.id?{id:f.dataset.id}:{}),entry_date:date,title:v.title.trim(),body:v.body,gratitude:v.gratitude,tomorrow:v.tomorrow,mood}),'일기를 저장했습니다.');return;}const kind=f.dataset.kind,table={task:'tasks',event:'events',goal:'goals',habit:'habits'}[kind],r={...v,title:v.title.trim()};if(!r.title){notify('제목을 입력해 주세요.',true);return;}if(f.dataset.id)r.id=f.dataset.id;if(kind==='task'){r.priority_order=Number(r.priority_order);r.goal_id=r.goal_id||null;r.due_date=r.due_date||null;}if(kind==='event')r.event_time=r.event_time||null;if(kind==='goal'){r.progress=Number(r.progress);r.start_date=r.start_date||null;r.target_date=r.target_date||null;if(r.start_date&&r.target_date&&r.start_date>r.target_date){notify('목표일은 시작일 이후여야 합니다.',true);return;}}if(kind==='habit')r.active=r.active==='true';await mutate(()=>store.save(table,r));});
 (async()=>{
   if(authCallback){
@@ -225,7 +268,7 @@ document.addEventListener('submit',async e=>{const f=e.target;if(!['login-form',
     if(authCallback.oauth||(cloud.hasGoogleRequest()&&!params.has('access_token'))){
       try{
         const result=await cloud.finishGoogle(params,location.href);
-        if(result.linked)history.replaceState(null,'',location.pathname+location.search+'#settings');
+        if(!result.linked&&result.returnHash)history.replaceState(null,'',location.pathname+location.search+result.returnHash);if(result.linked)history.replaceState(null,'',location.pathname+location.search+'#settings');
         await start(cloud);
         if(store)notify(result.linked?'Google 계정을 연결했습니다. 기존 기록을 계속 사용할 수 있습니다.':'Google로 로그인했습니다.');
       }catch(error){

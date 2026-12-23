@@ -6,7 +6,7 @@ import {backupFixture,fixtureId} from './backup-fixture.js';
 const owner=fixtureId(7),job=fixtureId(70),token=fixtureId(71),path=`${owner}/2026-12-23/${job}.json`;
 const json=(v,status=200)=>Response.json(v,{status});
 const request=body=>new Request('https://edge.example.test',{method:'POST',body:JSON.stringify(body)});
-const memory=()=>({getItem:()=>null,setItem(){},removeItem(){}});
+const memory=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};};
 test('daily handler accepts only bounded job requests and never uses client credentials',async()=>{
   let calls=0;const h=createDailyBackupHandler({url:'https://fixture.supabase.co',serviceKey:'server-fixture',fetcher:async()=>{calls++;return json(null);}});
   assert.equal((await h(new Request('https://edge.example.test'))).status,405);
