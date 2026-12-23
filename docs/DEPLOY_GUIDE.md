@@ -8,9 +8,9 @@
 2. 신규 프로젝트 SQL Editor에서 `supabase/schema.sql` 전체를 한 번 실행. 기존 동일 테이블이 있다면 실행하지 말고 별도 프로젝트 또는 마이그레이션 검토. PostgreSQL 15 이상 필요(복합 FK의 부분 SET NULL 사용).
 3. 신규 프로젝트는 기존 마이그레이션을 시간순으로 실행하고 마지막 `20261223015555_public_google_signup.sql`까지 적용합니다. 기존 프로젝트는 운영 이력과 실제 함수/트리거/RLS를 확인하고 누락된 변경만 적용합니다. 현재 운영 DB에는 공개 Google 가입 정책을 적용했습니다. 이전 이메일/개인 정책을 마지막에 다시 실행하지 않습니다. 운영/로컬 migration version 차이는 전환 문서에 기록했습니다. Pages 배포가 DB 마이그레이션을 대신하지 않으며 기존 DB에 schema.sql을 다시 실행하지 않습니다.
 4. Authentication에서 **Google Provider와 Allow new users to sign up**을 켜고 익명 로그인은 끕니다. Google 인증을 마치면 자동 가입되며 이메일/비밀번호 가입과 수동 allowlist 등록은 필요하지 않습니다. 현재 운영 프로젝트의 기존 설정은 다시 저장하지 않습니다.
-5. Authentication → URL Configuration의 **Site URL과 Redirect URLs 모두** `https://son-jw.github.io/my-life-planner/` 전체 경로를 등록합니다. 로컬 테스트가 필요하면 실제 사용 주소 `http://127.0.0.1:8080/`도 Redirect URLs에 별도로 추가합니다. 가입 요청에서 `redirect_to`를 명시하는 [이메일 복귀 수정](auth/02_EMAIL_REDIRECT_AND_ACCOUNT_DELETION.md#1-이메일-인증-복귀-수정)을 배포한 뒤 새 메일로 확인합니다. Site URL만으로 하위 경로 복귀를 보장하지 않습니다. Supabase 기본 메일 발송은 프로젝트 팀 주소로 제한되므로 일반 사용자에게 인증 메일을 보내려면 [Custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp)를 설정합니다. 비밀번호와 SMTP 비밀값은 Git에 넣지 마세요.
+5. Authentication → URL Configuration의 Site URL과 Redirect URLs에 `https://son-jw.github.io/my-life-planner/`를 등록하고 Google Client에는 Supabase `/auth/v1/callback`을 등록합니다. 기존 운영 값은 반복 변경하지 않습니다. 로컬 인증이 필요할 때만 실제 로컬 주소를 별도 등록합니다. 현재 Google 자동 가입은 이메일 확인 메일이나 Custom SMTP 설정이 필요하지 않습니다.
 6. Project Settings → API Keys 또는 Connect 메뉴에서 Project URL (`https://<project-ref>.supabase.co`) 및 publishable key (`sb_publishable_...`) 확인. 레거시 anon JWT도 지원합니다. secret/service_role 키 절대 사용 금지.
-7. `supabase/verify-rls.example.sql`을 Git에서 제외되는 `supabase/verify-rls.sql`로 복사하고 서로 다른 두 이메일 인증 완료 테스트 계정의 UUID를 입력해 SQL Editor에서 실행합니다. 두 계정 모두 사용할 수 있지만 서로의 기록은 읽거나 수정·삭제할 수 없어야 합니다. 이 SQL의 테스트 쓰기는 롤백합니다.
+7. 관리 연결에서 `supabase/verify-public-google-rls.rollback.sql`로 자동 등록과 여섯 테이블 상호 격리를 검증합니다. 가상 Auth/업무 쓰기는 모두 롤백합니다. 실제 Google 계정 두 개로 자동 가입/재로그인·각자 기록 유지도 확인합니다. 다른 사용자의 기록 조회·수정·삭제가 가능하면 실패입니다.
 8. 사이트 로그인 후 목표/일기 생성, 새로고침, 로그아웃, 타 계정 접근 실패 확인. 실제 개인정보 입력 전 반드시 확인.
 
 ## B. 로컬 사용 (Node.js 22+)

@@ -28,7 +28,7 @@
 - 앱 복귀: `https://son-jw.github.io/my-life-planner/`
 - 배포 플래그: `GOOGLE_ONLY=true`, `PRIVATE_GOOGLE_ONLY=false`, 회원 탈퇴 OFF.
 
-기존 Google Client·Supabase Provider·Site URL·Redirect URLs를 반복 설정하지 않습니다. Client Secret·비밀번호·인증 링크를 소스나 채팅에 저장하지 않습니다. Google Cloud OAuth 앱이 Testing 상태라면 테스트 사용자 제한은 별도로 존재할 수 있으며, 실제 외부 사용자 공개에 필요한 게시 상태는 Google Cloud에서 확인합니다.
+기존 Google Client·Supabase Provider·Site URL·Redirect URLs를 반복 설정하지 않습니다. Client Secret·비밀번호·인증 링크를 소스나 채팅에 저장하지 않습니다. 현재 Google Cloud 앱은 외부/Testing이지만 기본 `email profile` 로그인만 요청하므로 [Google의 테스트 사용자 제한 예외](https://support.google.com/cloud/answer/15549945?hl=en)에 해당합니다. 테스트 목록 밖 계정의 실제 자동 가입을 확인했습니다. 이후 추가 Google API scope를 요청한다면 게시/검증 조건을 다시 검토합니다.
 
 ## 재현
 
