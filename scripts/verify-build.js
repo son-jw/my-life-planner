@@ -10,5 +10,11 @@ const {createOAuthClient}=await import('../dist/src/vendor/supabase-auth.js');
 if(typeof createOAuthClient!=='function')throw Error('Missing local OAuth SDK entry');
 const html=await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
 if(!html.includes("script-src 'self'")||!html.includes('./src/app.js'))throw Error('Missing CSP or relative module path');
+const assetVersion=html.match(/\.\/src\/app\.js\?v=([a-zA-Z0-9]+)/)?.[1];
+if(!assetVersion)throw Error('Missing Pages module cache version');
+for(const [file,imports] of [['app.js',['config.js','store.js','oauth.js','core.js']],['store.js',['core.js','oauth.js','vendor/supabase-auth.js']]]){
+  const source=await readFile(new URL('../dist/src/'+file,import.meta.url),'utf8');
+  for(const path of imports)if(!source.includes(`./${path}?v=${assetVersion}`))throw Error('Mixed deployment module versions: '+file);
+}
 if(existsSync(new URL('../dist/supabase',import.meta.url)))throw Error('Server files must not be published');
 console.log('PASS: production public config, public Google signup, Pages files, local OAuth SDK/license, CSP, server-source exclusion; account deletion '+(config.accountDeletionEnabled?'ON':'OFF'));

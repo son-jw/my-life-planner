@@ -1,4 +1,4 @@
-import {access,cp,rm,writeFile} from 'node:fs/promises';import {validateConfig} from '../site/src/core.js';
+import {access,cp,rm,writeFile,readFile,readdir} from 'node:fs/promises';import {validateConfig} from '../site/src/core.js';
 import './build-auth.js';
 const url=process.env.SUPABASE_URL||'',key=process.env.SUPABASE_PUBLISHABLE_KEY||'';
 const deletion=process.env.ACCOUNT_DELETION_ENABLED||'false';
@@ -17,5 +17,15 @@ if(url&&key){
   try{await access('dist/src/config.js');}
   catch(error){if(error.code!=='ENOENT')throw error;await cp('site/src/config.example.js','dist/src/config.js');}
 }
+// Pages/browser caches must not mix an old auth configuration with new code.
+// Version every local module import, including config and the dynamic SDK.
+const assetVersion=(process.env.GITHUB_SHA||Date.now().toString(36)).replace(/[^a-zA-Z0-9]/g,'').slice(0,16);
+for(const name of await readdir('dist/src')){
+  if(!name.endsWith('.js'))continue;
+  const path='dist/src/'+name,source=await readFile(path,'utf8');
+  await writeFile(path,source.replace(/(from\s*|import\s*\()(['"])(\.{1,2}\/[^'"]+\.js)\2/g,(_,prefix,quote,file)=>`${prefix}${quote}${file}?v=${assetVersion}${quote}`));
+}
+const html=await readFile('dist/index.html','utf8');
+await writeFile('dist/index.html',html.replace('./src/app.js',`./src/app.js?v=${assetVersion}`));
 await writeFile('dist/.nojekyll','');
 console.log('Built dist/');
