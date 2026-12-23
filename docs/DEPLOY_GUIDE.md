@@ -6,7 +6,7 @@
 
 1. https://supabase.com/dashboard 접속 → New project. DB 비밀번호는 안전하게 보관.
 2. 신규 프로젝트 SQL Editor에서 `supabase/schema.sql` 전체를 한 번 실행. 기존 동일 테이블이 있다면 실행하지 말고 별도 프로젝트 또는 마이그레이션 검토. PostgreSQL 15 이상 필요(복합 FK의 부분 SET NULL 사용).
-3. 신규 프로젝트는 기존 마이그레이션을 시간순으로 실행하고 `20261223015555_public_google_signup.sql` 다음 `20261223041632_atomic_backup_restore.sql`까지 적용합니다. 기존 프로젝트는 운영 이력과 실제 함수/트리거/RLS를 확인하고 누락된 변경만 적용합니다. 현재 운영 DB에는 공개 Google 가입 정책과 백업 복원 RPC를 적용했습니다. 이전 이메일/개인 정책을 마지막에 다시 실행하지 않습니다. 운영/로컬 migration version 차이는 [인증 전환 기록](auth/07_PUBLIC_GOOGLE_SIGNUP.md)과 [백업 복원 기록](BACKUP_RESTORE.md)에 있습니다. Pages 배포가 DB 마이그레이션을 대신하지 않으며 기존 DB에 schema.sql을 다시 실행하지 않습니다.
+3. 신규 프로젝트는 기존 마이그레이션을 시간순으로 실행하고 `20261223015555_public_google_signup.sql` 다음 `20261223041632_atomic_backup_restore.sql`, `20261223052315_daily_server_backups.sql`, `20261223052826_daily_backup_schedule.sql`까지 적용합니다. 기존 프로젝트는 운영 이력과 실제 함수/트리거/RLS를 확인하고 누락된 변경만 적용합니다. 현재 운영 DB에는 공개 Google 가입 정책과 백업 복원 RPC를 적용했습니다. 이전 이메일/개인 정책을 마지막에 다시 실행하지 않습니다. 운영/로컬 migration version 차이는 [인증 전환 기록](auth/07_PUBLIC_GOOGLE_SIGNUP.md)과 [백업 복원 기록](BACKUP_RESTORE.md)에 있습니다. Pages 배포가 DB 마이그레이션을 대신하지 않으며 기존 DB에 schema.sql을 다시 실행하지 않습니다.
 4. Authentication에서 **Google Provider와 Allow new users to sign up**을 켜고 익명 로그인은 끕니다. Google 인증을 마치면 자동 가입되며 이메일/비밀번호 가입과 수동 allowlist 등록은 필요하지 않습니다. 현재 운영 프로젝트의 기존 설정은 다시 저장하지 않습니다.
 5. Authentication → URL Configuration의 Site URL과 Redirect URLs에 `https://son-jw.github.io/my-life-planner/`를 등록하고 Google Client에는 Supabase `/auth/v1/callback`을 등록합니다. 기존 운영 값은 반복 변경하지 않습니다. 로컬 인증이 필요할 때만 실제 로컬 주소를 별도 등록합니다. 현재 Google 자동 가입은 이메일 확인 메일이나 Custom SMTP 설정이 필요하지 않습니다.
 6. Project Settings → API Keys 또는 Connect 메뉴에서 Project URL (`https://<project-ref>.supabase.co`) 및 publishable key (`sb_publishable_...`) 확인. 레거시 anon JWT도 지원합니다. secret/service_role 키 절대 사용 금지.
@@ -56,7 +56,7 @@ git push -u origin main
    - `.env.example`은 예제이며 자동으로 로드되지 않습니다. 여기에 값을 넣거나 Supabase에서 계정을 생성하는 것만으로 배포 사이트의 연결 설정이 채워지지는 않습니다.
    - 변수 변경 후에는 아래 Run workflow로 새 빌드와 배포를 실행해야 사이트에 반영됩니다.
 4. Settings → Pages → Build and deployment → Source: GitHub Actions 선택.
-5. 승인된 범위에서 Actions → Test and deploy My Life Planner → Run workflow(또는 main push). Node 22에서 `npm ci` → `npm test` → `npm run test:rls` → `npm run test:owner` → `npm run test:google-signup` → `npm run test:backup` → `npm run build` → `npm run verify:build` 통과 후 `dist/`만 배포합니다. 공개 설정과 `googleOnly:true`, `privateGoogleOnly:false`가 필요합니다. workflow는 `GOOGLE_ONLY=true`, `PRIVATE_GOOGLE_ONLY=false`를 고정합니다. DB 마이그레이션/Edge Function 배포는 수행하지 않습니다.
+5. 승인된 범위에서 Actions → Test and deploy My Life Planner → Run workflow(또는 main push). Node 22에서 `npm ci` → `npm test` → `npm run test:rls` → `npm run test:owner` → `npm run test:google-signup` → `npm run test:backup` → `npm run test:daily-backup` → `npm run build` → `npm run verify:build` 통과 후 `dist/`만 배포합니다. 공개 설정과 `googleOnly:true`, `privateGoogleOnly:false`가 필요합니다. workflow는 `GOOGLE_ONLY=true`, `PRIVATE_GOOGLE_ONLY=false`를 고정합니다. DB 마이그레이션/Edge Function 배포는 수행하지 않습니다.
 6. `https://YOUR_ACCOUNT.github.io/my-life-planner/` 접속. 상대 경로 및 hash routing을 사용해 하위 경로에서도 작동합니다.
 7. 기존 Google 가입/로그인·PKCE 복귀와 세션 갱신을 확인합니다. 현재는 Google 전용이며 이메일 가입/인증 메일/비밀번호 재설정 UI는 운영에서 제공하지 않습니다. 기존 관리자 설정은 반복 저장하지 않습니다.
 8. 회원 탈퇴는 기본 비활성화입니다. `ACCOUNT_DELETION_ENABLED` Repository Variable은 미설정 또는 `false`로 유지합니다. Pages 배포로 Edge Function이 배포되지는 않습니다. [별도 검증·활성화 절차](auth/03_ACCOUNT_DELETION_RELEASE_CHECKLIST.md)를 완료하고 승인받은 후에만 활성화합니다.
@@ -83,7 +83,7 @@ Actions 배포 대신 브랜치 배포를 원한다면 먼저 `npm run build`를
 
 ## F. 백업 및 보안
 
-- JSON 내보내기를 정기적으로 안전한 저장소에 보관합니다. `20261223041632_atomic_backup_restore.sql` 적용 후 설정에서 기존 v1 파일을 검증·미리보기·병합 복원할 수 있습니다. DB 전체/Auth 계정 백업과 동등하지 않으며 예약 백업/시점 복원은 제공하지 않습니다.
+- JSON 내보내기를 정기적으로 안전한 저장소에 보관합니다. `20261223041632_atomic_backup_restore.sql` 적용 후 설정에서 기존 v1 파일을 검증·미리보기·병합 복원할 수 있습니다. DB 전체/Auth 계정 백업과 동등하지 않으며 서버 자동 백업의 별도 SQL/Edge 배포와 endpoint 지정은 [자동 백업 운영 문서](AUTOMATIC_BACKUPS.md)를 따릅니다. 현재 운영에는 적용했습니다. 시점 복원은 제공하지 않습니다.
 - Supabase 무료 플랜의 백업/중지 및 저장 한도를 공식 페이지에서 확인. 20년 운영을 보장하지 않습니다.
 - 실제 데이터는 브라우저 메모리와 Supabase에 저장되며 토큰은 탭의 sessionStorage에 보관됩니다. 로그인 중인 탭을 공용 PC에 방치하지 마세요. 다중 탭 및 장기 세션 관리 고도화는 후속 개발.
 - CSP, 텍스트 이스케이프, 허용 목록 및 RLS를 적용했지만 전문 보안 감사를 수행한 것은 아닙니다.

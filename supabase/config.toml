@@ -1,2 +1,5 @@
 [functions.delete-account]
 verify_jwt = true
+[functions.daily-backup]
+# Database-issued, short-lived one-use job tokens are verified inside the handler.
+verify_jwt = false

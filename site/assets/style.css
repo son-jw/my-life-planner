@@ -8,3 +8,4 @@
 .account-id,.account-email{overflow-wrap:anywhere}
 .account-id code{font-size:.85em}
 .backup-counts{display:grid;gap:.25rem}.backup-row{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid var(--line);padding:.5rem 0}.backup-row span:last-child{white-space:nowrap}.backup-file{overflow-wrap:anywhere}
+.server-backup-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.server-backup-row small{display:block;margin-top:5px}.backup-actions{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:600px){.server-backup-row{align-items:flex-start;flex-direction:column}}

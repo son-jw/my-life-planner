@@ -122,6 +122,8 @@ def route_all(route):
         respond(route, {})
     elif url.path.endswith("/mlp_check_access"):
         respond(route, state.get("allowed", True))
+    elif url.path == "/rest/v1/mlp_backups":
+        respond(route, [])
     elif url.path.startswith("/rest/v1/"):
         assert request.method == "GET", "OAuth must never modify business data"
         identifier = state["candidate"] if request.headers["authorization"] == "Bearer oauth-token" else "existing-owner"

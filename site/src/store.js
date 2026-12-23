@@ -1,6 +1,6 @@
 import {TABLES,blankData,makeId,iso,addDays,validateConfig} from './core.js';
 import {appRedirect,oauthError} from './oauth.js';
-import {validateBackup,planRestore} from './backup.js';
+import {validateBackup,planRestore,parseBackup} from './backup.js';
 const demoKey='mlp.demo.v1';
 const clone=x=>JSON.parse(JSON.stringify(x));
 export class DemoStore {
@@ -128,6 +128,24 @@ export class CloudStore {
       const message=error.code==='PGRST202'?'복원 기능의 서버 준비가 완료되지 않았습니다. 관리자에게 문의해 주세요.':'복원 결과를 확인하지 못했습니다. 새로고침해 확인한 뒤 다시 시도해 주세요. 기존 기록은 덮어쓰지 않습니다.';
       const safe=Error(message);safe.code='backup_restore_failed';throw safe;
     }
+  }
+  async listServerBackups(){
+    try{
+      const rows=await this.api('/rest/v1/mlp_backups?select=id,backup_day,status,created_at,completed_at,counts,byte_size,error_code&order=backup_day.desc&limit=40');
+      if(!Array.isArray(rows)||rows.some(r=>!['queued','processing','complete','failed'].includes(r.status)))throw Error();
+      return rows;
+    }catch{throw Error('서버 백업 상태를 불러오지 못했습니다. 잠시 후 새로고침해 주세요.');}
+  }
+  async downloadServerBackup(id){
+    try{
+      if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))throw Error();
+      const rows=await this.api(`/rest/v1/mlp_backups?id=eq.${id}&status=eq.complete&select=id,object_path`);
+      const path=rows?.length===1?rows[0].object_path:'';
+      if(!new RegExp('^'+this.user.id+'/\\d{4}-\\d{2}-\\d{2}/'+id+'\\.json$').test(path))throw Error();
+      const backup=await this.api('/storage/v1/object/authenticated/mlp-daily-backups/'+path);
+      parseBackup(JSON.stringify(backup));
+      return backup;
+    }catch{throw Error('백업을 내려받지 못했습니다. 보관 기간이 지났거나 연결이 끊겼을 수 있습니다. 상태를 새로고침해 주세요.');}
   }
   async deleteAccount(password,confirmation){
     if(this.accountDeletionEnabled!==true)throw Error('현재 회원 탈퇴를 사용할 수 없습니다. 관리자에게 문의해 주세요.');
