@@ -39,6 +39,8 @@ RPC는 SECURITY INVOKER, 빈 search_path이며 anon/PUBLIC 실행은 차단하�
 | 브라우저 | Chrome `backup_browser_test.py` 통과. 실제 체험의 파일 선택/검증/미리보기/취소/병합/일기 보존/관계/재복원/새로고침/모바일. 클라우드는 모의 Auth/RPC로 실패·재시도·실행 중 닫기/중복 제출 차단·안전한 오류 안내 |
 | 기존 회귀 | Node, 기존 가입/개인 정책/공개 Google 정책 PostgreSQL, Chrome 이메일·탈퇴/OAuth 회귀 통과 |
 | 빌드 | 공개 설정 build/verify:build 통과. 복원 모듈 및 스타일시트에도 같은 배포 버전 적용, CSP/Pages 경로·서버 소스 제외 유지 |
-| Pages·실제 HTTP | 기능 배포 후 운영 UI의 합성 파일 복원/재복원·보존과 검증 기록 정리를 후속 확인 |
+| Pages·실제 HTTP | [Node 22 CI·Pages 배포 성공](https://github.com/son-jw/my-life-planner/actions/runs/51248727156). 기존 Google 계정으로 운영 UI에 로그인하여 합성 파일 미리보기 6개 추가 → 실제 HTTP/RPC 복원 완료 → 재선택 0개 추가/6개 유지·실행 버튼 비활성 확인. DB에서 여섯 행과 목표/습관 부모 연결을 확인한 뒤 해당 합성 ID·표식에 일치하는 6행만 정리. 최종 Auth/소유자 설정/여섯 테이블 전체 행 비교값이 작업 전과 동일하여 실제 일기 보존 확인 |
 
 재현: `npm test`, `npm run test:backup`, `npm run test:rls`, `npm run test:owner`, `npm run test:google-signup`. 공개 설정 빌드 후 `npm run verify:build`. Python/Playwright/Chrome이 있는 환경에서는 `tests/backup_browser_test.py`를 실행합니다. 이 스크립트는 실제 계정·Google·운영 Supabase로 통신하지 않습니다.
+
+시스템 Chrome을 사용하는 Windows PowerShell에서는 `$env:MLP_CHROMIUM='C:\Program Files\Google\Chrome\Application\chrome.exe'`를 설정한 뒤 `python tests/backup_browser_test.py`를 실행했습니다. 이 변수가 없으면 Playwright 관리 Chromium 설치가 필요합니다.

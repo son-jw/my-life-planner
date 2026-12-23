@@ -13,7 +13,7 @@
 
 ## DB 정책
 
-- 적용 순서는 `schema.sql`(신규 프로젝트만), 기존 마이그레이션들, 마지막 `20261223015555_public_google_signup.sql`입니다. 기존 DB에 schema.sql 전체나 이전 정책을 다시 실행하지 않습니다.
+- 인증 정책은 `schema.sql`(신규 프로젝트만), 기존 마이그레이션들, `20261223015555_public_google_signup.sql` 순서입니다. 이후 백업 복원 RPC는 `20261223041632_atomic_backup_restore.sql`에서 추가하며 인증 정책은 유지합니다. 기존 DB에 schema.sql 전체나 이전 정책을 다시 실행하지 않습니다. [최신 배포 절차](DEPLOY_GUIDE.md)를 참고합니다.
 - Auth INSERT는 서버 제공 Google provider·비익명·이메일 조건을 요구합니다. 이후 확인된 Auth 이메일과 실제 Google identity의 이메일/검증 상태를 확인해 자동 등록합니다. 사용자 수정 metadata는 권한의 근거가 아닙니다.
 - Auth 사용자 → identity → 이메일 확인 순서와 이미 확인된 사용자 → identity 순서를 모두 처리합니다. 클라이언트가 허용 목록이나 등록 함수를 호출하지 못하게 합니다.
 - 여섯 업무 테이블은 기존 RLS의 `user_id=auth.uid()`와 Google 접근 검사를 모두 적용합니다. 소유자 컬럼 UPDATE 및 다른 사용자 목표/습관의 FK 연결도 차단합니다.

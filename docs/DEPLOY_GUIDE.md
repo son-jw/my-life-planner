@@ -6,7 +6,7 @@
 
 1. https://supabase.com/dashboard 접속 → New project. DB 비밀번호는 안전하게 보관.
 2. 신규 프로젝트 SQL Editor에서 `supabase/schema.sql` 전체를 한 번 실행. 기존 동일 테이블이 있다면 실행하지 말고 별도 프로젝트 또는 마이그레이션 검토. PostgreSQL 15 이상 필요(복합 FK의 부분 SET NULL 사용).
-3. 신규 프로젝트는 기존 마이그레이션을 시간순으로 실행하고 마지막 `20261223015555_public_google_signup.sql`까지 적용합니다. 기존 프로젝트는 운영 이력과 실제 함수/트리거/RLS를 확인하고 누락된 변경만 적용합니다. 현재 운영 DB에는 공개 Google 가입 정책을 적용했습니다. 이전 이메일/개인 정책을 마지막에 다시 실행하지 않습니다. 운영/로컬 migration version 차이는 전환 문서에 기록했습니다. Pages 배포가 DB 마이그레이션을 대신하지 않으며 기존 DB에 schema.sql을 다시 실행하지 않습니다.
+3. 신규 프로젝트는 기존 마이그레이션을 시간순으로 실행하고 `20261223015555_public_google_signup.sql` 다음 `20261223041632_atomic_backup_restore.sql`까지 적용합니다. 기존 프로젝트는 운영 이력과 실제 함수/트리거/RLS를 확인하고 누락된 변경만 적용합니다. 현재 운영 DB에는 공개 Google 가입 정책과 백업 복원 RPC를 적용했습니다. 이전 이메일/개인 정책을 마지막에 다시 실행하지 않습니다. 운영/로컬 migration version 차이는 [인증 전환 기록](auth/07_PUBLIC_GOOGLE_SIGNUP.md)과 [백업 복원 기록](BACKUP_RESTORE.md)에 있습니다. Pages 배포가 DB 마이그레이션을 대신하지 않으며 기존 DB에 schema.sql을 다시 실행하지 않습니다.
 4. Authentication에서 **Google Provider와 Allow new users to sign up**을 켜고 익명 로그인은 끕니다. Google 인증을 마치면 자동 가입되며 이메일/비밀번호 가입과 수동 allowlist 등록은 필요하지 않습니다. 현재 운영 프로젝트의 기존 설정은 다시 저장하지 않습니다.
 5. Authentication → URL Configuration의 Site URL과 Redirect URLs에 `https://son-jw.github.io/my-life-planner/`를 등록하고 Google Client에는 Supabase `/auth/v1/callback`을 등록합니다. 기존 운영 값은 반복 변경하지 않습니다. 로컬 인증이 필요할 때만 실제 로컬 주소를 별도 등록합니다. 현재 Google 자동 가입은 이메일 확인 메일이나 Custom SMTP 설정이 필요하지 않습니다.
 6. Project Settings → API Keys 또는 Connect 메뉴에서 Project URL (`https://<project-ref>.supabase.co`) 및 publishable key (`sb_publishable_...`) 확인. 레거시 anon JWT도 지원합니다. secret/service_role 키 절대 사용 금지.
@@ -35,7 +35,7 @@ npm test
 npm start
 ```
 
-`http://127.0.0.1:8080` 접속. 로그인 페이지에서 Supabase 계정 입력. `npm ci`는 SDK·esbuild·임시 PostgreSQL 테스트 의존성을 설치합니다. `npm run build`는 OAuth SDK 로컬 번들을 재생성하고 `dist/`를 만듭니다. Windows에서는 `start.cmd`도 제공.
+`http://127.0.0.1:8080` 접속. 체험 모드를 사용할 수 있으며 Google 로그인은 해당 로컬 복귀 주소가 등록된 경우 이용합니다. `npm ci`는 SDK·esbuild·임시 PostgreSQL 테스트 의존성을 설치합니다. `npm run build`는 OAuth SDK 로컬 번들을 재생성하고 `dist/`를 만듭니다. Windows에서는 `start.cmd`도 제공.
 
 ## C. GitHub Pages (권장: Actions)
 
@@ -72,10 +72,10 @@ Actions 배포 대신 브랜치 배포를 원한다면 먼저 `npm run build`를
 | 상황 | 조치 |
 |---|---|
 | 로그인 폼 대신 설정 안내 | config.js 또는 Actions variables 확인 후 다시 배포 |
-| 계정 사용 준비가 완료되지 않음 | 이메일 인증 여부 및 verified_signup 마이그레이션 적용 확인 |
+| 계정 사용 준비가 완료되지 않음 | 검증된 Google identity와 Auth 이메일 일치, 공개 Google 가입 트리거/접근 검사 확인. 수동 등록으로 우회하지 않음 |
 | 회원가입 비활성화 | Supabase Auth의 Allow new users to sign up 활성화 |
 | Google 가입/로그인 실패 | Auth 로그와 콜백 URI/제공자 설정 확인. 현재 흐름에는 인증 메일/SMTP가 필요하지 않음 |
-| REST 401/403 | URL/키, 이메일 확인, RLS, 허용 사용자 확인 |
+| REST 401/403 | URL/공개 키·세션, 검증된 Google identity, RLS 및 자동 등록 상태 확인 |
 | REST 404 / schema cache | schema.sql이 올바른 프로젝트에 적용됐는지 확인 |
 | 브라우저 접속 안 됨 | npm start 실행, 포트 충돌이면 PORT 변경 |
 | GH Pages 빈 화면 | dist 루트 배포 및 상대 경로 확인 |
