@@ -21,8 +21,8 @@ function notify(msg,error=false){clearTimeout(toastTimer);toast.textContent=msg;
 function changeTheme(){theme=theme==='dark'?'light':'dark';localStorage.setItem('mlp.theme',theme);document.documentElement.dataset.theme=theme;}
 document.documentElement.dataset.theme=theme;
 function loginScreen(message='',email=''){
-  const privateMode=config.privateGoogleOnly!==false,signingUp=!privateMode&&authMode==='signup';
-  const form=validateConfig(config)?privateMode?`<p class="notice">지정된 Google 계정으로만 사용할 수 있는 개인 공간입니다.</p>${button('Google로 계속하기','google-login','','google-button wide')}`:`<form id="${signingUp?'signup-form':'login-form'}">
+  const privateMode=config.privateGoogleOnly===true,googleOnly=privateMode||config.googleOnly!==false,signingUp=!googleOnly&&authMode==='signup';
+  const form=validateConfig(config)?googleOnly?`<p class="notice">${privateMode?'지정된 Google 계정으로만 사용할 수 있는 개인 공간입니다.':'Google 계정으로 누구나 시작할 수 있습니다. 처음 이용하면 자동으로 가입되며, 내 기록은 나만 볼 수 있습니다.'}</p>${button('Google로 계속하기','google-login','','google-button wide')}`:`<form id="${signingUp?'signup-form':'login-form'}">
     ${label('이메일',input('email',email,'email','required autocomplete="username"'))}
     ${label('비밀번호',input('password','','password',signingUp?'required minlength="8" autocomplete="new-password" aria-describedby="signup-password-help"':'required autocomplete="current-password"'))}
     ${signingUp?`<p class="fine" id="signup-password-help">비밀번호는 8자 이상 입력해 주세요.</p><p class="fine">이메일 인증 후 나만의 다이어리를 사용할 수 있습니다.</p>${label('비밀번호 확인',input('passwordConfirm','','password','required minlength="8" autocomplete="new-password"'))}`:''}
@@ -36,7 +36,7 @@ function authErrorMessage(error){
   return messages[error.code]||(error.status===429?'요청이 많습니다. 잠시 후 다시 시도해 주세요.':/[가-힣]/.test(error.message||'')?error.message:'요청을 처리하지 못했습니다. 연결 상태를 확인하고 잠시 후 다시 시도해 주세요.');
 }
 async function submitAuth(form,values){
-  if(config.privateGoogleOnly!==false){notify('지정된 Google 계정으로 로그인해 주세요.',true);return;}
+  if(config.privateGoogleOnly===true||config.googleOnly!==false){notify('Google로 계속하기를 눌러 가입하거나 로그인해 주세요.',true);return;}
   const signingUp=form.id==='signup-form',errorBox=form.querySelector('[data-auth-error]'),submit=form.querySelector('button[type=submit]');
   const showError=message=>{errorBox.textContent=message;errorBox.hidden=false;};
   errorBox.hidden=true;
@@ -58,7 +58,7 @@ async function start(s){
   catch(e){
     if(s.mode==='cloud')s.clear();
     store=null;data=blankData();
-    const denied=s.privateGoogleOnly?'지정된 Google 계정과 관리자 설정을 확인해 주세요.':'계정 사용 준비가 완료되지 않았습니다. 이메일 인증을 확인하고 계속되면 관리자에게 문의해 주세요.';
+    const denied=s.privateGoogleOnly?'지정된 Google 계정과 관리자 설정을 확인해 주세요.':s.googleOnly?'Google 계정의 인증을 확인하지 못했습니다. 다시 로그인해 주세요.':'계정 사용 준비가 완료되지 않았습니다. 이메일 인증을 확인하고 계속되면 관리자에게 문의해 주세요.';
     loginScreen(e.code==='access_pending'?denied:'데이터를 불러오지 못했습니다: '+e.message);
   }
 }
@@ -83,6 +83,7 @@ function googleAccountPanel(){
   if(store.mode!=='cloud')return '';
   const identities=store.user.identities?.filter(i=>i.provider==='google')||[];
   if(store.privateGoogleOnly)return panel('Google 계정',`<p>개인 계정 전용</p><p class="account-id">계정 ID: <code data-account-id>${h(store.user.id)}</code></p>${identities.map(i=>`<p class="account-email">Google 이메일: ${h(i.identity_data?.email||i.email||'이메일 정보 없음')}</p>`).join('')}<p class="muted">지정된 Google 계정 하나로만 사용합니다.</p>`);
+  if(store.googleOnly)return panel('Google 계정',`<p>Google로 가입·로그인</p><p class="account-id">계정 ID: <code data-account-id>${h(store.user.id)}</code></p>${identities.map(i=>`<p class="account-email">Google 이메일: ${h(i.identity_data?.email||i.email||'이메일 정보 없음')}</p>`).join('')}<p class="muted">현재 Google 계정의 기록만 표시합니다. 다른 계정으로 로그인하면 별도의 공간을 사용합니다.</p>`);
   return panel('Google 계정',`<p class="muted">기존 기록을 유지하려면 이 화면에서 Google 계정을 연결하세요. 다른 이메일의 Google 계정도 연결할 수 있습니다.</p><p class="account-id">계정 ID: <code data-account-id>${h(store.user.id)}</code></p>${identities.length?`<p role="status">Google 연결됨</p>${identities.map(i=>`<p class="account-email">Google 이메일: ${h(i.identity_data?.email||i.email||'이메일 정보 없음')}</p>`).join('')}`:`<p>Google 계정이 연결되어 있지 않습니다.</p>${button('Google 계정 연결','google-link','','google-button')}`}`);
 }
 function settings(){return heading('MAKE IT YOURS','설정','나의 데이터와 사용 환경을 관리합니다.')

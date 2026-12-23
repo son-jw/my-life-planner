@@ -1,5 +1,7 @@
 # 개인 Google 공간 운영 검증
 
+현재는 [공개 Google 자동 가입](07_PUBLIC_GOOGLE_SIGNUP.md) 정책으로 전환했습니다. 아래는 2026-12-22 단독 계정 정책 당시의 검증 기록이며 다른 계정 차단을 다시 적용하는 지침이 아닙니다.
+
 검증일: 2026-12-22 (Asia/Seoul). 대상: 운영 `my-life-planner`와 [GitHub Pages](https://son-jw.github.io/my-life-planner/). 아래는 실제 운영 결과이며, 이전 준비 문서의 미완료 상태보다 우선합니다.
 
 ## 1. 소유자 계정

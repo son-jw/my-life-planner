@@ -24,12 +24,14 @@ jobs:
       - run: npm test
       - run: npm run test:rls
       - run: npm run test:owner
+      - run: npm run test:google-signup
       - run: npm run build
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
           ACCOUNT_DELETION_ENABLED: ${{ vars.ACCOUNT_DELETION_ENABLED }}
-          PRIVATE_GOOGLE_ONLY: 'true'
+          GOOGLE_ONLY: 'true'
+          PRIVATE_GOOGLE_ONLY: 'false'
       - run: npm run verify:build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

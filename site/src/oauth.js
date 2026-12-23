@@ -25,6 +25,7 @@ export function readAuthCallback(href){
 export function oauthMessage(error){
   const messages={
     private_google_only:'지정된 Google 계정으로 로그인해 주세요.',
+    google_only:'Google로 계속하기를 눌러 가입하거나 로그인해 주세요.',
     access_denied:'Google 인증을 취소했습니다. 기존 로그인과 기록은 유지됩니다.',
     identity_already_exists:'이 Google 계정은 다른 사용자에게 연결되어 있습니다. 기존 계정과 기록은 유지됩니다.',
     identity_already_linked:'이 Google 계정은 이미 연결되어 있습니다.',

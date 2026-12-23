@@ -74,7 +74,7 @@ def route_all(route):
     url = urlparse(request.url)
     if request.url.startswith(origin + "/"):
         if url.path.endswith("/src/config.js"):
-            route.fulfill(content_type="text/javascript", body="export const config=" + json.dumps({"supabaseUrl": cloud, "supabaseKey": "sb_publishable_test", "accountDeletionEnabled": False, "privateGoogleOnly": state.get("private", False)}) + ";")
+            route.fulfill(content_type="text/javascript", body="export const config=" + json.dumps({"supabaseUrl": cloud, "supabaseKey": "sb_publishable_test", "accountDeletionEnabled": False, "googleOnly": state.get("google_only", False), "privateGoogleOnly": state.get("private", False)}) + ";")
         else:
             route.continue_()
         return
@@ -281,9 +281,25 @@ try:
         expect(page.get_by_text("지정된 Google 계정과 관리자 설정을 확인해 주세요.", exact=True)).to_be_visible()
         assert page.evaluate("key=>sessionStorage.getItem(key)", key) is None
         expect(page.locator(".hero, #login-form, #signup-form")).to_have_count(0)
+        # Public Google-only mode admits a new UUID into an empty workspace.
+        state.update(private=False, google_only=True, candidate="new-google-user", allowed=True)
+        page.reload()
+        expect(page.get_by_text("Google 계정으로 누구나 시작할 수 있습니다.", exact=False)).to_be_visible()
+        expect(page.locator("#login-form, #signup-form")).to_have_count(0)
+        page.get_by_role("button", name="Google로 계속하기", exact=True).click()
+        page.wait_for_url(cloud + "/auth/v1/authorize?*")
+        page.goto(base + "?code=fixture-code")
+        expect(page.locator(".hero")).to_be_visible()
+        page.goto(base + "#settings")
+        expect(page.get_by_text("Google로 가입·로그인", exact=True)).to_be_visible()
+        expect(page.locator("[data-account-id]")).to_have_text("new-google-user")
+        expect(page.locator('[data-action="google-link"]')).to_have_count(0)
+        assert all(not rows for rows in backup().values())
+        page.reload()
+        expect(page.locator("[data-account-id]")).to_have_text("new-google-user")
         assert records == snapshot and not unexpected and not errors and not console_secrets, (unexpected, errors, console_secrets)
         browser.close()
-        print("PASS: built Pages path, SDK PKCE, same/different-email and new-user legacy flows, six-table preservation, cancel/collision/UUID rejection, replay/wrong-tab, refresh, themes/mobile/demo, private Google-only UI and backend denial; all Auth mocked")
+        print("PASS: built Pages path, SDK PKCE, legacy flows/preservation, cancel/collision/UUID rejection, refresh, mobile/demo, private denial, public Google-only new user and reload isolation; all Auth mocked")
 finally:
     server.shutdown()
     server.server_close()

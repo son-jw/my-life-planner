@@ -1,66 +1,44 @@
-# Google 로그인 및 기존 계정 연결
+# Google 자동 가입·로그인
 
-업데이트: 2026-12-22 (Asia/Seoul).
+업데이트: 2026-12-23 (Asia/Seoul). 현재 정책은 **누구나 Google로 계속하기를 누르면 가입·로그인**하는 방식입니다. 이전의 단일 Google 계정 제한은 해제했습니다. 기존 관리자 계정과 기록은 보존하며 사용자별 데이터 격리는 유지합니다. [최신 운영 검증](auth/07_PUBLIC_GOOGLE_SIGNUP.md)을 우선 따릅니다.
 
-운영 UI 배포·Google 계정 생성·단독 소유자 UUID 연결을 완료했습니다. 실제 Google 로그인, 다섯 기능의 저장/수정, 새로고침과 로그아웃/재로그인 후 기록 유지를 확인했습니다. 이전 `redirect_uri_mismatch`와 `invalid_client`는 해결됐습니다. [최신 운영 검증](auth/06_PRODUCTION_ACCEPTANCE.md)에서 실제 검증과 남은 항목을 확인합니다.
+## 사용자 흐름
 
-현재 요청은 **지정된 Google 계정 한 개만 사용하는 개인 모드**입니다. 개인 모드 화면은 Google 로그인만 제공하고 이메일 가입·비밀번호 로그인·다른 identity 추가는 차단합니다. 지정 이메일은 Git 제외 서버 설정과 운영 private 테이블에만 저장합니다. [개인 소유자 마이그레이션](../supabase/migrations/202612220001_private_google_owner.sql)은 운영에 적용했고 이전 회원 초기화와 본인 Google 인증도 완료했습니다. 현재 계정은 1개이며 회원 초기화를 다시 실행하지 않습니다.
+1. 운영 [My Life Planner](https://son-jw.github.io/my-life-planner/)에서 **Google로 계속하기**를 선택합니다.
+2. 같은 탭에서 Google 계정 인증을 마칩니다.
+3. 처음이면 Supabase Auth 계정과 Google identity가 만들어지고, 검증 완료 후 DB 트리거가 자동 등록합니다. 기존 계정이면 같은 UUID로 로그인합니다.
+4. 앱 루트로 돌아와 본인 기록만 불러옵니다. 신규 사용자의 업무 기록은 빈 상태이며 체험 데이터나 관리자 기록을 복사하지 않습니다.
 
-Google 로그인·기존 계정 연결·PKCE 복귀 처리를 구현했습니다. 현재 운영 검증은 개인 Google 전용 흐름에 한정합니다. 기존 다중 사용자 모드의 자동/수동 연결은 아래 회귀 검증 범위를 따릅니다. Google Cloud OAuth Client, Supabase Google Provider, Allow manual linking, Site URL 및 Redirect URLs는 다시 설정할 필요가 없습니다. Client Secret은 사용자가 직접 관리하며 소스에 저장하지 않습니다.
+이메일·비밀번호 가입과 다른 이메일의 추가 연결은 운영에서 제공하지 않습니다. 동일 이메일 자동 identity 연결은 Supabase Auth가 담당하며 클라이언트가 UUID나 기록을 합치지 않습니다. 기존 일반 모드의 이메일/수동 연결 코드는 명시적인 테스트 설정으로만 회귀 검증합니다.
 
-## 이전 다중 사용자 모드와 회귀 검증 범위
+## DB 정책
 
-아래 동작은 `privateGoogleOnly:false`인 기존 모드의 회귀 범위입니다. 현재 운영용 빌드는 개인 Google 전용 모드로 고정하며, 다른 이메일 연결·일반 사용자 가입은 제공하지 않습니다. UI 옵션을 변경해도 DB의 소유자 제한은 풀리지 않습니다.
+- 적용 순서는 `schema.sql`(신규 프로젝트만), 기존 마이그레이션들, 마지막 `20261223015555_public_google_signup.sql`입니다. 기존 DB에 schema.sql 전체나 이전 정책을 다시 실행하지 않습니다.
+- Auth INSERT는 서버 제공 Google provider·비익명·이메일 조건을 요구합니다. 이후 확인된 Auth 이메일과 실제 Google identity의 이메일/검증 상태를 확인해 자동 등록합니다. 사용자 수정 metadata는 권한의 근거가 아닙니다.
+- Auth 사용자 → identity → 이메일 확인 순서와 이미 확인된 사용자 → identity 순서를 모두 처리합니다. 클라이언트가 허용 목록이나 등록 함수를 호출하지 못하게 합니다.
+- 여섯 업무 테이블은 기존 RLS의 `user_id=auth.uid()`와 Google 접근 검사를 모두 적용합니다. 소유자 컬럼 UPDATE 및 다른 사용자 목표/습관의 FK 연결도 차단합니다.
+- 기존 `site_owner` 행은 관리자 식별 이력으로 보존합니다. 이 계정에도 타 사용자 데이터 조회 우회 권한은 부여하지 않습니다.
+- 가계부 UI·테이블은 저장소에 없습니다.
 
-| 상황 | 처리 | 데이터 소유자 |
-|---|---|---|
-| 인증 완료된 기존 계정과 같은 Google 이메일 | Google로 계속하기 → Supabase 자동 연결 결과 수용 | Auth가 반환한 기존 UUID |
-| 다른 Google 이메일을 기존 계정에 추가 | 기존 이메일로 로그인 → 설정 → Google 계정 연결 | 시작 UUID와 서버 확인 UUID가 같아야 성공 |
-| 기존 계정 없는 Google 사용자 | Auth 신규 가입 → 기존 가입 트리거/RLS 적용 | 새 UUID, 빈 기록 |
-| 다른 사용자에게 이미 연결된 Google 계정 | 충돌 안내, 기존 로그인 유지 | 계정·기록을 합치지 않음 |
-| 취소·만료·중복 복귀·잘못된 사용자 ID | 성공 처리하지 않고 기존 세션 보존 | 기존 소유자 유지 |
+## 세션과 복귀 주소
 
-같은 이메일의 자동 연결은 Supabase Auth가 수행합니다. 클라이언트가 이메일로 UUID를 찾거나 기록을 옮기지 않습니다. 미인증 계정의 identity 처리 및 실제 자동 연결 결과는 실계정 검증이 필요합니다. [계정 연결 공식 안내](https://supabase.com/docs/guides/auth/auth-identity-linking)
+공식 `@supabase/auth-js` 2.120.1의 로컬 번들로 PKCE를 처리합니다. OAuth verifier는 같은 탭의 sessionStorage에 임시 저장합니다. 로그인 세션과 refresh는 CloudStore가 단독 관리하며 Google provider token은 저장하지 않습니다. 콜백 코드·오류·토큰은 주소에서 지우고 서버 확인 UUID가 일치해야 세션을 수용합니다.
 
-현재 업무 테이블은 목표·할 일·일정·일기·습관·습관 기록 여섯 개입니다. **가계부 UI·테이블은 없으며 가계부 보존 검증 결과도 없습니다.** 운영에 별도 가계부 테이블이 있다면 별도 스키마/RLS 점검이 필요합니다.
+- Google 제공자 콜백: `https://zcoqqnbqzafhhtqlsfiv.supabase.co/auth/v1/callback`
+- 앱 복귀: `https://son-jw.github.io/my-life-planner/`
+- 배포 플래그: `GOOGLE_ONLY=true`, `PRIVATE_GOOGLE_ONLY=false`, 회원 탈퇴 OFF.
 
-## 인증과 세션
+기존 Google Client·Supabase Provider·Site URL·Redirect URLs를 반복 설정하지 않습니다. Client Secret·비밀번호·인증 링크를 소스나 채팅에 저장하지 않습니다. Google Cloud OAuth 앱이 Testing 상태라면 테스트 사용자 제한은 별도로 존재할 수 있으며, 실제 외부 사용자 공개에 필요한 게시 상태는 Google Cloud에서 확인합니다.
 
-- 공식 `@supabase/auth-js` 2.120.1을 esbuild로 로컬 ESM 번들로 제공합니다. 외부 CDN 및 CSP 완화는 사용하지 않습니다.
-- OAuth는 PKCE이며 같은 탭에서 시작·복귀합니다. verifier·작업 목적·예상 UUID·시각을 프로젝트별 sessionStorage에 임시 저장합니다.
-- 운영 복귀 주소는 `https://son-jw.github.io/my-life-planner/`입니다. 로컬은 현재 앱 루트를 사용합니다. 별도 callback 페이지가 없어 Pages 직접 복귀 404를 피합니다.
-- 등록된 정확한 URL을 유지합니다. SDK의 실험적 `appendPkceFlowIdToRedirects`는 켜지 않고, 발급된 flow ID를 탭에 보관해 교환에 명시합니다. 관리자 허용 URL에 새 query 패턴을 요구하지 않습니다.
-- 복귀 query/hash의 code·오류·토큰은 네트워크 요청 전에 주소에서 지웁니다. 기존 이메일 인증의 `type=signup` 처리도 유지합니다.
-- SDK는 OAuth 시작/교환 중에만 생성하고 작업 후 dispose합니다. SDK 세션은 임시 메모리에 두고 verifier만 탭에 저장합니다. 앱 세션 저장과 refresh-token 갱신은 기존 CloudStore 한 곳에서 처리합니다. SDK의 독립 refresh 요청은 서버로 보내지 않습니다.
-- 코드 교환 후 `/auth/v1/user`에서 사용자와 Google identity를 확인합니다. 수동 연결은 시작 UUID와 일치해야 합니다. 처리 도중 세션 변경/취소 시 새 세션을 저장하지 않습니다. Google provider token도 저장하지 않습니다.
-- 실패 시 기존 세션을 덮어쓰지 않고 복원을 시도합니다. 기존 세션 자체가 만료·폐기되거나 DB가 접근을 거부하면 재로그인이 필요할 수 있습니다.
-- 오류 원문·토큰을 출력하지 않고 정해진 한국어 메시지를 사용합니다.
-
-참고: [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow), [signInWithOAuth](https://supabase.com/docs/reference/javascript/auth-signinwithoauth), [linkIdentity](https://supabase.com/docs/reference/javascript/auth-linkidentity).
-
-## DB와 검증
-
-기존 `202612100001_verified_signup.sql` 이후 개인 소유자 마이그레이션을 적용했습니다. 지정 계정의 검증된 Auth 필드와 실제 Google identity를 확인해 UUID를 고정하고 허용 목록에 등록합니다. 사용자 수정 metadata로 인증 여부를 판정하지 않습니다. 이전 가입 마이그레이션을 뒤에 재실행해 접근 함수를 덮어쓰지 않습니다.
-
-운영 정책과 실제 소유자의 업무 CRUD를 검증했습니다. 과거 승인된 회원 초기화의 범위와 운영/로컬 migration history 차이는 [운영 실행 기록](auth/05_ACCOUNT_RESET_BOOTSTRAP.md)을 참조합니다. [읽기 전용 점검 SQL](../supabase/verify-google-auth.readonly.sql)은 기본 점검용이며 개인 정책은 최신 운영 검증도 함께 확인합니다. 기존 DB에 schema.sql 전체를 재실행하지 않습니다.
-
-로컬 재현에는 Node.js 22 이상과 Python/Playwright/Chrome이 필요합니다.
+## 재현
 
 ```powershell
 npm ci
 npm test
 npm run test:rls
 npm run test:owner
+npm run test:google-signup
 npm run build
-$env:MLP_CHROMIUM='C:/Program Files/Google/Chrome/Application/chrome.exe'
-python tests/signup_browser_test.py
-python tests/oauth_browser_test.py
 ```
 
-기존 플래너 UI 회귀는 `npm start` 후 다른 터미널에서 `python tests/browser_test.py`를 실행합니다. OAuth 브라우저 테스트는 dist를 `/my-life-planner/`에서 제공하고 공식 SDK를 실행하되 Auth는 모의하며 그 외 외부 통신을 차단합니다.
-
-`site/src/vendor/supabase-auth.js`와 라이선스는 생성된 배포 자산으로 버전 관리합니다. SDK 업데이트는 lockfile 수정 후 `npm run build:auth`로 재생성하고 인증 회귀를 검증합니다. `npm run build`도 번들을 재생성합니다.
-
-## 배포와 실제 인증
-
-개인 모드는 이미 배포됐고 실제 인증과 기록 유지를 확인했습니다. [최신 운영 검증](auth/06_PRODUCTION_ACCEPTANCE.md)을 우선 따릅니다. 관리자 설정을 반복할 필요는 없습니다. 비밀값·비밀번호·인증 링크는 공유하지 않습니다. 회원 탈퇴는 기존 기본 OFF이며 Google 전용 계정 탈퇴는 후속 범위입니다.
+유효한 공개 Supabase 설정을 환경으로 전달해 빌드한 뒤 `npm run verify:build`를 실행합니다. 배포된 Auth SDK를 사용하는 하위 경로 UI 회귀는 `tests/oauth_browser_test.py`입니다. Auth는 모의이며 실제 Google 시험과 구분합니다. 운영 DB 역할 검증은 [롤백 SQL](../supabase/verify-public-google-rls.rollback.sql)을 사용합니다. 실제 계정 인증과 배포 결과는 최신 운영 검증에 기록합니다.

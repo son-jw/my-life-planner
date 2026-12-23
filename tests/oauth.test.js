@@ -4,7 +4,7 @@ import {CloudStore} from '../site/src/store.js';
 import {TABLES} from '../site/src/core.js';
 import {appRedirect,readAuthCallback,oauthMessage} from '../site/src/oauth.js';
 
-const cfg={supabaseUrl:'https://oauth-test.supabase.co',supabaseKey:'sb_publishable_test',privateGoogleOnly:false};
+const cfg={supabaseUrl:'https://oauth-test.supabase.co',supabaseKey:'sb_publishable_test',googleOnly:false,privateGoogleOnly:false};
 const root='https://son-jw.github.io/my-life-planner/';
 function memory(){const values=new Map();return {getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};}
 function user(id='owner',email='owner@example.com',google=true){return {id,email,email_confirmed_at:'2026-12-21T00:00:00Z',is_anonymous:false,identities:google?[{provider:'google',user_id:id,identity_data:{email}}]:[{provider:'email',user_id:id}]};}

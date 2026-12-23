@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {DemoStore,CloudStore} from '../site/src/store.js';import {TABLES} from '../site/src/core.js';
 function memory(){const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};}
-const cfg={supabaseUrl:'https://abc.supabase.co',supabaseKey:'sb_publishable_test',privateGoogleOnly:false};
+const cfg={supabaseUrl:'https://abc.supabase.co',supabaseKey:'sb_publishable_test',googleOnly:false,privateGoogleOnly:false};
 const signupRedirect='https://son-jw.github.io/my-life-planner/';
 const reply=(body,status=200)=>new Response(body===null?null:JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
 

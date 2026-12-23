@@ -1,6 +1,6 @@
 # My Life Planner — v0.1.0
 
-현재 정책은 지정된 Google 계정 하나만 사용하는 개인 모드입니다. 이메일 가입·비밀번호 로그인·다른 계정 연결은 개인 모드 화면에서 제공하지 않습니다. 운영 DB의 서버 제한과 회원 초기화는 적용했고, 본인 Google 인증 후 단독 소유자 계정 생성이 남아 있습니다. [현재 적용 상태](docs/auth/05_ACCOUNT_RESET_BOOTSTRAP.md)를 따릅니다.
+현재 정책은 **누구나 Google로 계속하기를 눌러 자동 가입·로그인**하는 방식입니다. 기존 관리자 계정과 데이터는 보존하며 각 사용자는 자기 기록만 읽고 수정·삭제할 수 있습니다. 이메일/비밀번호 가입과 추가 identity 연결은 운영 화면에서 제공하지 않습니다. [현재 적용·검증 상태](docs/auth/07_PUBLIC_GOOGLE_SIGNUP.md)를 따릅니다.
 
 프랭클린 플래너 방식의 개인용 성장 다이어리. 2027년부터 기록하되 연도 제한 없이 사용합니다.
 
@@ -24,9 +24,9 @@ npm start
 ## 2. 실제 Supabase 계정으로 사용
 
 - Supabase 프로젝트 생성 → SQL Editor에서 `supabase/schema.sql` 실행(새 프로젝트, PostgreSQL 15+). 이미 생성한 테이블에는 재실행하지 않습니다.
-- SQL Editor에서 `supabase/migrations/202612100001_verified_signup.sql`을 실행합니다. 기존 프로젝트에도 이 마이그레이션을 적용하며, 기존 일기와 소유자별 RLS는 유지됩니다.
-- Authentication에서 이메일 로그인, 신규 회원가입, 이메일 확인을 켜고 anonymous sign-in은 끕니다. 사이트에서 회원가입하고 이메일 인증 후 로그인합니다.
-- 인증된 이메일 계정은 자동 등록되며 각자 본인 기록만 읽고 쓸 수 있습니다. 기존 `allow-owner.example.sql`은 이전 개인 계정 방식의 참고용이며 새 회원가입 방식에서는 수동 등록이 필요하지 않습니다.
+- 신규 프로젝트는 `supabase/migrations/`를 시간순으로 적용하고 마지막 `public_google_signup` 정책까지 적용합니다. 기존 운영 프로젝트는 이미 적용된 이력을 확인하고 누락된 새 마이그레이션만 적용합니다. 이전 개인 정책이나 이메일 가입 정책을 마지막에 다시 실행하지 않습니다.
+- Authentication에서 Google Provider와 신규 가입을 허용하고 익명 로그인은 끕니다. 현재 프로젝트의 Google 관리자 설정은 반복하지 않습니다. 다른 Google Cloud 프로젝트를 새로 연결할 때는 [Google 로그인 가이드](docs/GOOGLE_LOGIN_GUIDE.md)를 참고합니다.
+- Google 인증을 마치면 Auth가 계정을 만들고 검증된 Google identity를 확인한 DB 트리거가 자동 등록합니다. 별도 이메일 가입이나 수동 허용 목록 등록은 필요하지 않습니다. 기존 관리자도 다른 사람의 기록을 읽는 우회 권한은 없습니다.
 - 로컬에서는 `site/src/config.example.js`를 `site/src/config.js`로 복사하고 프로젝트 URL과 **publishable key**를 입력합니다. 실제 설정 파일은 Git에서 제외됩니다. GitHub Pages는 Actions의 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` 변수를 사용합니다. `service_role` 또는 `sb_secret_` 키를 절대 넣지 마세요.
 - 더 자세한 배포 절차는 [배포 가이드](docs/DEPLOY_GUIDE.md)를 참고하세요.
 
@@ -34,7 +34,7 @@ npm start
 
 | 제공 기능 (v0.1) | 상세 |
 |---|---|
-| 계정 | 이메일/비밀번호 회원가입, 이메일 인증, Google 로그인·기존 계정 연결(PKCE), 인증 계정 자동 등록, 사용자별 데이터 분리, 세션 복원 및 로그아웃 |
+| 계정 | Google 자동 가입·로그인(PKCE), 검증된 Google identity 자동 등록, 사용자별 데이터 분리, 세션 갱신·복원 및 로그아웃 |
 | 홈 | 오늘 할 일, 올해 목표 평균, 다음 일정 D-Day, 기분, 습관 |
 | 일기 | 날짜별 제목/본문/감사/내일 다짐, 12종 감정 스티커, 수정·삭제 |
 | 캘린더 | 연/월/주/일 조회, 일정 CRUD, 날짜별 일기 및 할 일 연결 |

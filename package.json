@@ -10,7 +10,8 @@
     "build:auth": "node scripts/build-auth.js",
     "test:rls": "node tests/signup_rls_test.mjs",
     "verify:build": "node scripts/verify-build.js",
-    "test:owner": "node tests/private_owner_rls_test.mjs"
+    "test:owner": "node tests/private_owner_rls_test.mjs",
+    "test:google-signup": "node tests/public_google_rls_test.mjs"
   },
   "engines": {
     "node": ">=22"

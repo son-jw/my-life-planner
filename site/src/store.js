@@ -12,7 +12,7 @@ export class DemoStore {
 }
 function assertTable(t){if(!TABLES.includes(t))throw Error('허용되지 않은 테이블입니다.');}
 export class CloudStore {
-  constructor(config,storage=sessionStorage,fetcher=globalThis.fetch.bind(globalThis)){if(!validateConfig(config))throw Error('Supabase 설정을 확인하세요.');this.url=config.supabaseUrl.replace(/\/$/,'');this.key=config.supabaseKey;this.storage=storage;this.fetcher=fetcher;this.sessionKey='mlp.auth.v1.'+new URL(this.url).hostname;this.session=null;this.user=null;this.mode='cloud';this.refreshing=null;this.accountDeletionEnabled=config.accountDeletionEnabled===true;this.privateGoogleOnly=config.privateGoogleOnly!==false;}
+  constructor(config,storage=sessionStorage,fetcher=globalThis.fetch.bind(globalThis)){if(!validateConfig(config))throw Error('Supabase 설정을 확인하세요.');this.url=config.supabaseUrl.replace(/\/$/,'');this.key=config.supabaseKey;this.storage=storage;this.fetcher=fetcher;this.sessionKey='mlp.auth.v1.'+new URL(this.url).hostname;this.session=null;this.user=null;this.mode='cloud';this.refreshing=null;this.accountDeletionEnabled=config.accountDeletionEnabled===true;this.privateGoogleOnly=config.privateGoogleOnly===true;this.googleOnly=this.privateGoogleOnly||config.googleOnly!==false;}
   async request(path,{method='GET',body,token,headers={}}={}){const res=await this.fetcher(this.url+path,{method,headers:{apikey:this.key,...(token?{Authorization:`Bearer ${token}`} : {}),...(body===undefined?{}:{'Content-Type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:'no-store'});const raw=await res.text();let data=null;try{data=raw?JSON.parse(raw):null;}catch{data=null;}if(!res.ok){const e=Error(data?.msg||data?.message||data?.error_description||`서버 요청 실패 (${res.status})`);e.status=res.status;e.code=data?.error_code||data?.code;throw e;}return data;}
   remember(s){if(!s?.access_token||!s?.refresh_token||!s?.user?.id)throw Error('유효하지 않은 로그인 응답입니다.');const {provider_token,provider_refresh_token,...session}=s;this.session={...session,expires_at:s.expires_at||Math.floor(Date.now()/1000)+Number(s.expires_in||3600)};this.user=s.user;this.storage.setItem(this.sessionKey,JSON.stringify(this.session));}
   clear(){this.session=null;this.user=null;this.storage.removeItem(this.sessionKey);this.cancelGoogle();}
@@ -24,7 +24,7 @@ export class CloudStore {
     return createOAuthClient({url:this.url,key:this.key,storage:this.storage,pkceKey:this.oauthKey+'.pkce',sdkKey:pending.sdkKey,session,fetcher:this.fetcher});
   }
   async startGoogle(href,{link=false}={}){
-    if(link&&this.privateGoogleOnly)throw oauthError('private_google_only');
+    if(link&&this.googleOnly)throw oauthError(this.privateGoogleOnly?'private_google_only':'google_only');
     if(this.oauthStarting)throw oauthError('oauth_failed');
     this.oauthStarting=true;
     let client;
@@ -82,9 +82,9 @@ export class CloudStore {
     }catch(error){throw oauthError(error.code||'oauth_failed');}
     finally{if(client)await client.dispose();if(ownsRequest&&this.storage.getItem(this.oauthKey+'.active')===pending.sdkKey)this.cancelGoogle();}
   }
-  async login(email,password){if(this.privateGoogleOnly)throw oauthError('private_google_only');const s=await this.request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});this.remember(s);return this.user;}
+  async login(email,password){if(this.googleOnly)throw oauthError(this.privateGoogleOnly?'private_google_only':'google_only');const s=await this.request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});this.remember(s);return this.user;}
   async signUp(email,password,redirectTo){
-    if(this.privateGoogleOnly)throw oauthError('private_google_only');
+    if(this.googleOnly)throw oauthError(this.privateGoogleOnly?'private_google_only':'google_only');
     email=email.trim();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('올바른 이메일 주소를 입력해 주세요.');
     if(typeof password!=='string'||password.length<8)throw Error('비밀번호는 8자 이상 입력해 주세요.');
