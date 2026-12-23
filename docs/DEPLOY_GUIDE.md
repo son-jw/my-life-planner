@@ -4,6 +4,10 @@
 
 ## A. Supabase
 
+가족·친구 그룹 추가 시 새 `family_group_invites` 마이그레이션과 `family-groups` Edge 함수를 배포합니다. 기존 계정/개인 테이블을 초기화하지 않습니다. 함수 내부에서 Auth 및 Google 접근을 검사하므로 해당 함수만 `verify_jwt=false`를 사용합니다. 별도 비밀 키나 Google 설정 변경은 없습니다. [그룹 배포·검증](FAMILY_GROUPS.md).
+
+현재 운영 그룹 마이그레이션 이력은 `20261223083426_family_group_invites`, 로컬 파일은 `20261223082403_family_group_invites.sql`로 내용이 같습니다. 적용 도구가 운영 버전을 부여했으므로 로컬 시각만 보고 중복 적용하거나 전체 `db push`를 실행하지 않습니다.
+
 1. https://supabase.com/dashboard 접속 → New project. DB 비밀번호는 안전하게 보관.
 2. 신규 프로젝트 SQL Editor에서 `supabase/schema.sql` 전체를 한 번 실행. 기존 동일 테이블이 있다면 실행하지 말고 별도 프로젝트 또는 마이그레이션 검토. PostgreSQL 15 이상 필요(복합 FK의 부분 SET NULL 사용).
 3. 신규 프로젝트는 기존 마이그레이션을 시간순으로 실행하고 `20261223015555_public_google_signup.sql` 다음 `20261223041632_atomic_backup_restore.sql`, `20261223052315_daily_server_backups.sql`, `20261223052826_daily_backup_schedule.sql`까지 적용합니다. 기존 프로젝트는 운영 이력과 실제 함수/트리거/RLS를 확인하고 누락된 변경만 적용합니다. 현재 운영 DB에는 공개 Google 가입 정책과 백업 복원 RPC를 적용했습니다. 이전 이메일/개인 정책을 마지막에 다시 실행하지 않습니다. 운영/로컬 migration version 차이는 [인증 전환 기록](auth/07_PUBLIC_GOOGLE_SIGNUP.md)과 [백업 복원 기록](BACKUP_RESTORE.md)에 있습니다. Pages 배포가 DB 마이그레이션을 대신하지 않으며 기존 DB에 schema.sql을 다시 실행하지 않습니다.

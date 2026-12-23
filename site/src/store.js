@@ -48,7 +48,7 @@ export class CloudStore {
         this.remember({...this.session,user});
       }else if(this.storage.getItem(this.sessionKey))throw oauthError('oauth_user_mismatch');
       this.cancelGoogle();
-      const pending={kind:link?'link':'login',returnHash:['#home','#diary','#calendar','#tasks','#goals','#habits','#review','#settings'].includes(new URL(href).hash)?new URL(href).hash:'#home',userId:link?this.user.id:null,redirectTo,startedAt:Date.now(),sdkKey:this.oauthKey+'.'+makeId()};
+      const pending={kind:link?'link':'login',returnHash:['#home','#diary','#calendar','#tasks','#goals','#habits','#review','#groups','#settings'].includes(new URL(href).hash)?new URL(href).hash:'#home',userId:link?this.user.id:null,redirectTo,startedAt:Date.now(),sdkKey:this.oauthKey+'.'+makeId()};
       client=await this.googleClient(pending,link?this.session:null);
       const options={redirectTo,skipBrowserRedirect:true,queryParams:{prompt:'select_account'}};
       const {data,error}=link?await client.linkIdentity({provider:'google',options}):await client.signInWithOAuth({provider:'google',options});
@@ -130,6 +130,10 @@ export class CloudStore {
     return this.refreshing;
   }
   async api(path,opts={}){const token=await this.token();try{return await this.request(path,{...opts,token});}catch(e){if(e.status!==401)throw e;const next=await this.token(true);return this.request(path,{...opts,token:next});}}
+  async groupRequest(action,fields={}){
+    try{return await this.api('/functions/v1/family-groups',{method:'POST',body:{action,...fields}});}
+    catch{throw Error('그룹 요청을 처리하지 못했습니다. 연결과 가입 권한을 확인해 주세요. 초대는 만료·취소되었거나 이미 사용됐을 수 있습니다.');}
+  }
   async pushRequest(action,device_id,fields={}){
     try{return await this.api('/functions/v1/todo-push',{method:'POST',body:{action,device_id,...fields}});}
     catch{throw Error(action==='test'?'테스트 발송을 요청하지 못했습니다. 1분 후 다시 시도해 주세요.':'알림 상태를 확인하지 못했습니다. 연결과 로그인 상태를 확인한 뒤 다시 시도해 주세요.');}

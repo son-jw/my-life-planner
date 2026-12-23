@@ -126,6 +126,15 @@ def route_all(route):
         respond(route, [])
     elif url.path == "/functions/v1/todo-push":
         respond(route, {"configured": False, "enabled": False})
+    elif url.path == "/functions/v1/family-groups":
+        body = request.post_data_json
+        if body["action"] == "list":
+            respond(route, {"groups": []})
+        elif body["action"] == "preview":
+            assert body["token"] == "b" * 64
+            respond(route, {"group_id": "10000000-0000-0000-0000-000000000001", "name": "OAuth 초대 그룹", "already_member": False})
+        else:
+            raise AssertionError("Invite must not auto-accept")
     elif url.path.startswith("/rest/v1/"):
         assert request.method == "GET", "OAuth must never modify business data"
         identifier = state["candidate"] if request.headers["authorization"] == "Bearer oauth-token" else "existing-owner"
@@ -302,6 +311,19 @@ try:
         assert all(not rows for rows in backup().values())
         page.reload()
         expect(page.locator("[data-account-id]")).to_have_text("new-google-user")
+        # Real SDK PKCE must preserve the separate invite context, return to
+        # groups, scrub the token and preview without any automatic join.
+        page.get_by_role("button", name="로그아웃", exact=True).click()
+        page.goto(base + "#invite=" + "b" * 64)
+        expect(page.get_by_text("그룹 초대가 있습니다. Google 로그인 후 가입 내용을 확인해 주세요.", exact=True)).to_be_visible()
+        assert page.url.endswith("#groups")
+        page.get_by_role("button", name="Google로 계속하기", exact=True).click()
+        page.wait_for_url(cloud + "/auth/v1/authorize?*")
+        assert "b" * 64 not in page.url
+        page.goto(base + "?code=fixture-code")
+        expect(page.get_by_text("OAuth 초대 그룹", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="초대 수락하고 가입", exact=True)).to_be_enabled()
+        assert page.url == base + "#groups"
         assert records == snapshot and not unexpected and not errors and not console_secrets, (unexpected, errors, console_secrets)
         browser.close()
         print("PASS: built Pages path, SDK PKCE, legacy flows/preservation, cancel/collision/UUID rejection, refresh, mobile/demo, private denial, public Google-only new user and reload isolation; all Auth mocked")

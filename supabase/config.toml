@@ -6,3 +6,6 @@ verify_jwt = false
 [functions.todo-push]
 # User requests verify Auth; scheduler/receipts verify short-lived private job tokens.
 verify_jwt = false
+[functions.family-groups]
+# Auth user and existing Google access gate are verified inside the handler.
+verify_jwt = false

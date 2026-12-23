@@ -39,6 +39,14 @@ function fixture(){
   return {storage,calls,state,rows,cloud,fetcher};
 }
 
+test('Google OAuth returns to groups without putting invitation tokens in provider URLs',async()=>{
+ const f=fixture(),cloud=f.cloud();
+ const url=await cloud.startGoogle(root+'#groups');
+ assert.ok(!url.includes('#invite'));
+ const result=await cloud.finishGoogle(new URLSearchParams('code=fixture-code'),root);
+ assert.equal(result.returnHash,'#groups');
+});
+
 test('Pages callback preserves the subdirectory and removes auth material from query and fragment',()=>{
   assert.equal(appRedirect(root+'?tracking=1#settings'),root);
   assert.equal(appRedirect('http://127.0.0.1:8080/#settings'),'http://127.0.0.1:8080/');

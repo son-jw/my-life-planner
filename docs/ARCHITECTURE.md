@@ -2,6 +2,8 @@
 
 ## 현재 아키텍처
 
+가족·친구 그룹은 별도 `groups.js` → CloudStore → `family-groups` Edge → 서비스 역할 전용 RPC → RLS가 켜진 private 그룹/멤버/초대 테이블 경로를 사용합니다. Auth에서 확인한 사용자만 actor로 전달하고 모든 작업에서 활성 멤버/그룹장 권한을 검증합니다. 개인 6개 테이블과 권한은 유지합니다. [그룹 설계·제한·검증](FAMILY_GROUPS.md).
+
 브라우저 (HTML/CSS/ESM) → store.js → Supabase Auth + PostgREST → PostgreSQL RLS.
 체험은 별도 DemoStore → localStorage. 클라우드 데이터에 대한 localStorage 캐시 없음. 앱 세션은 기본 sessionStorage, 개인 기기 로그인 유지에 동의한 경우만 localStorage이며 저장·갱신의 소유자는 CloudStore 하나입니다. Google OAuth는 공식 `@supabase/auth-js`의 로컬 번들로 PKCE를 처리합니다. SDK 임시 세션은 메모리에 두고 verifier만 선택한 인증 저장소에 임시 보관하며, 서버 사용자/identity 검증 후 앱 세션을 저장합니다. SDK 자동 갱신·URL 자동 감지를 끄고 독립 refresh 요청도 차단합니다. 외부 CDN은 사용하지 않습니다. `core.js`는 순수 로직, `store.js`는 데이터 경계, `oauth.js`는 복귀 URL/오류 처리, `app.js`는 화면과 동작입니다. 모든 사용자 문자열은 HTML 이스케이프 적용, 스티커는 허용된 ID만 사용. SVG는 자체 제작한 벡터 리소스.
 
