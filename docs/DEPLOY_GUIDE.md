@@ -56,9 +56,9 @@ git push -u origin main
    - `.env.example`은 예제이며 자동으로 로드되지 않습니다. 여기에 값을 넣거나 Supabase에서 계정을 생성하는 것만으로 배포 사이트의 연결 설정이 채워지지는 않습니다.
    - 변수 변경 후에는 아래 Run workflow로 새 빌드와 배포를 실행해야 사이트에 반영됩니다.
 4. Settings → Pages → Build and deployment → Source: GitHub Actions 선택.
-5. 승인된 범위에서 Actions → Test and deploy My Life Planner → Run workflow(또는 main push). Node 22에서 `npm ci` → `npm test` → `npm run test:rls` → `npm run test:owner` → `npm run test:google-signup` → `npm run build` → `npm run verify:build` 통과 후 `dist/`만 배포합니다. 공개 설정과 `googleOnly:true`, `privateGoogleOnly:false`가 필요합니다. workflow는 `GOOGLE_ONLY=true`, `PRIVATE_GOOGLE_ONLY=false`를 고정합니다. DB 마이그레이션/Edge Function 배포는 수행하지 않습니다.
+5. 승인된 범위에서 Actions → Test and deploy My Life Planner → Run workflow(또는 main push). Node 22에서 `npm ci` → `npm test` → `npm run test:rls` → `npm run test:owner` → `npm run test:google-signup` → `npm run test:backup` → `npm run build` → `npm run verify:build` 통과 후 `dist/`만 배포합니다. 공개 설정과 `googleOnly:true`, `privateGoogleOnly:false`가 필요합니다. workflow는 `GOOGLE_ONLY=true`, `PRIVATE_GOOGLE_ONLY=false`를 고정합니다. DB 마이그레이션/Edge Function 배포는 수행하지 않습니다.
 6. `https://YOUR_ACCOUNT.github.io/my-life-planner/` 접속. 상대 경로 및 hash routing을 사용해 하위 경로에서도 작동합니다.
-7. Supabase Authentication의 Site URL 및 Redirect URLs를 실제 Pages 전체 경로로 확인하고, 새 인증 메일의 `redirect_to`도 같은 경로인지 확인합니다. 회원가입 후 인증 링크로 돌아오면 링크 토큰을 URL에서 지우고 인증 여부를 확인한 뒤 로그인 화면을 제공합니다. 비밀번호 재설정 UI는 미구현입니다.
+7. 기존 Google 가입/로그인·PKCE 복귀와 세션 갱신을 확인합니다. 현재는 Google 전용이며 이메일 가입/인증 메일/비밀번호 재설정 UI는 운영에서 제공하지 않습니다. 기존 관리자 설정은 반복 저장하지 않습니다.
 8. 회원 탈퇴는 기본 비활성화입니다. `ACCOUNT_DELETION_ENABLED` Repository Variable은 미설정 또는 `false`로 유지합니다. Pages 배포로 Edge Function이 배포되지는 않습니다. [별도 검증·활성화 절차](auth/03_ACCOUNT_DELETION_RELEASE_CHECKLIST.md)를 완료하고 승인받은 후에만 활성화합니다.
 
 Google OAuth 관리자 설정은 사용자 완료 보고 상태입니다. 설정을 다시 실행할 필요 없이 [Google 로그인 가이드](GOOGLE_LOGIN_GUIDE.md)와 [실제 인증 검증 절차](auth/04_GOOGLE_OAUTH_RELEASE.md)를 따릅니다. OAuth는 전체 앱 루트의 `?code=...`로 돌아오며 별도 callback 파일이 필요하지 않습니다.
@@ -74,7 +74,7 @@ Actions 배포 대신 브랜치 배포를 원한다면 먼저 `npm run build`를
 | 로그인 폼 대신 설정 안내 | config.js 또는 Actions variables 확인 후 다시 배포 |
 | 계정 사용 준비가 완료되지 않음 | 이메일 인증 여부 및 verified_signup 마이그레이션 적용 확인 |
 | 회원가입 비활성화 | Supabase Auth의 Allow new users to sign up 활성화 |
-| Email address not authorized / 인증 메일 미수신 | Custom SMTP 설정 및 스팸함 확인. 기본 SMTP는 프로젝트 팀 주소로 제한됨 |
+| Google 가입/로그인 실패 | Auth 로그와 콜백 URI/제공자 설정 확인. 현재 흐름에는 인증 메일/SMTP가 필요하지 않음 |
 | REST 401/403 | URL/키, 이메일 확인, RLS, 허용 사용자 확인 |
 | REST 404 / schema cache | schema.sql이 올바른 프로젝트에 적용됐는지 확인 |
 | 브라우저 접속 안 됨 | npm start 실행, 포트 충돌이면 PORT 변경 |
@@ -83,7 +83,7 @@ Actions 배포 대신 브랜치 배포를 원한다면 먼저 `npm run build`를
 
 ## F. 백업 및 보안
 
-- JSON 내보내기를 정기적으로 안전한 저장소에 보관. DB 전체 백업과 동등하지 않으며 자동 복원은 후속 개발.
+- JSON 내보내기를 정기적으로 안전한 저장소에 보관합니다. `20261223041632_atomic_backup_restore.sql` 적용 후 설정에서 기존 v1 파일을 검증·미리보기·병합 복원할 수 있습니다. DB 전체/Auth 계정 백업과 동등하지 않으며 예약 백업/시점 복원은 제공하지 않습니다.
 - Supabase 무료 플랜의 백업/중지 및 저장 한도를 공식 페이지에서 확인. 20년 운영을 보장하지 않습니다.
 - 실제 데이터는 브라우저 메모리와 Supabase에 저장되며 토큰은 탭의 sessionStorage에 보관됩니다. 로그인 중인 탭을 공용 PC에 방치하지 마세요. 다중 탭 및 장기 세션 관리 고도화는 후속 개발.
 - CSP, 텍스트 이스케이프, 허용 목록 및 RLS를 적용했지만 전문 보안 감사를 수행한 것은 아닙니다.

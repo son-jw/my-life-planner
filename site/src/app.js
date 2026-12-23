@@ -1,12 +1,14 @@
 import {config} from './config.js';
 import {DemoStore,CloudStore} from './store.js';
 import {readAuthCallback,oauthMessage} from './oauth.js';
+import {parseBackup,makeBackup,planRestore,TABLE_LABELS,MAX_BACKUP_BYTES} from './backup.js';
 import {MOODS,iso,parseDate,addDays,shiftMonth,daysBetween,dday,monthGrid,weekGrid,progress,sortTasks,esc,safeMood,blankData,validateConfig} from './core.js';
 const authCallback=readAuthCallback(location.href);
 if(authCallback)history.replaceState(null,'',authCallback.cleanUrl);
 const root=document.querySelector('#app'),toast=document.querySelector('#toast');
 const nav=[['home','⌂','홈'],['diary','▤','다이어리'],['calendar','▦','캘린더'],['tasks','✓','투두리스트'],['goals','◎','목표 & 성장'],['habits','◈','습관 관리'],['review','◷','회고'],['settings','⚙','설정']];
 let authMode='login';
+let restorePreview=null;
 let store=null,data=blankData(),date=iso(),view='month',filter='open',modal=null,mood='calm',busy=false,toastTimer,theme=localStorage.getItem('mlp.theme')==='light'?'light':'dark';
 const h=esc, today=()=>iso(), fmt=s=>s?parseDate(s).toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric',weekday:'short'}):'미정',short=s=>s?s.slice(5).replace('-','.'):'미정', get=(t,id)=>data[t].find(x=>x.id===id), list=(xs,fn,empty='아직 기록이 없습니다.')=>xs.length?xs.map(fn).join(''):`<p class="empty">${h(empty)}</p>`;
 const cat=(m='happy',cls='')=>`<img class="cat ${cls}" src="./assets/stickers/${safeMood(m)}.svg" alt="${h(MOODS[safeMood(m)])}">`;
@@ -88,7 +90,7 @@ function googleAccountPanel(){
 }
 function settings(){return heading('MAKE IT YOURS','설정','나의 데이터와 사용 환경을 관리합니다.')
   +panel('계정 및 테마',`<p>${h(store.user.email||'개인 계정')}</p><p class="muted">${store.mode==='demo'?'로컬 체험 모드 · 서버로 전송되지 않습니다.':'Supabase 로그인 모드 · 개인 데이터는 RLS로 보호합니다.'}</p>${button('테마 전환','theme')}`)
-  +panel('데이터 백업',`<p class="muted">현재 데이터를 JSON 파일로 내보냅니다. 민감한 내용이 포함되므로 안전한 장소에 보관하세요. 이 버전은 자동 복원을 지원하지 않습니다.</p>${button('JSON 내보내기','export','','primary')}${store.mode==='demo'?button('체험 데이터 초기화','reset-demo','','danger'):''}`)
+  +panel('데이터 백업',`<p class="muted">JSON 백업을 내려받거나 가져올 수 있습니다. 복원은 현재 계정에 없는 기록만 추가하며 기존 기록은 덮어쓰지 않습니다. 파일에는 개인 기록이 포함되므로 안전하게 보관하세요.</p>${button('JSON 내보내기','export','','primary')}${button('백업 JSON 가져오기','import-backup')}<input id="backup-file" type="file" accept=".json,application/json" aria-label="복원할 JSON 백업" hidden><p class="fine">My Life Planner v1 형식 · 최대 10MB / 10,000개 기록</p>${store.mode==='demo'?button('체험 데이터 초기화','reset-demo','','danger'):''}`)
   +googleAccountPanel()
   +accountDeletionPanel()
   +panel('다음 버전 예정',`<p class="muted">커리어·자격증, 재무·예산·자산·저축, 여행, 사진 갤러리, 사용자 정의 게시판, 이력서 생성 및 선택적 AI 연동은 현재 버전에서 제공되지 않습니다.</p><small>My Life Planner v0.1.0 · 핵심 다이어리 MVP</small>`);}
@@ -121,11 +123,50 @@ async function submitDeleteAccount(form,values){
 async function mutate(fn,message='저장했습니다.'){if(busy)return;busy=true;const active=document.activeElement;let wrote=false;try{await fn();wrote=true;data=await store.load();closeModal();render();notify(message);}catch(e){notify(wrote?'변경은 저장되었으나 새 데이터를 불러오지 못했습니다. 재로그인 후 확인하세요.':(e.message||'작업 실패'),true);if(store?.mode==='cloud'&&!store.session){store=null;data=blankData();closeModal();loginScreen('세션이 만료되었습니다. 다시 로그인하세요.');}else if(wrote){closeModal();store=null;data=blankData();loginScreen('저장 후 새 데이터를 가져오지 못했습니다. 다시 접속해 확인하세요.');}else active?.focus();}finally{busy=false;}}
 function setDate(d){date=iso(parseDate(d));render();}
 function movePeriod(n){setDate(view==='year'?shiftMonth(date,12*n):view==='month'?shiftMonth(date,n):addDays(date,(view==='week'?7:1)*n));}
-function download(){const content={format:'my-life-planner/v1',exported_at:new Date().toISOString(),data:Object.fromEntries(Object.entries(data).map(([k,rs])=>[k,rs.map(({user_id,...r})=>r)]))};const url=URL.createObjectURL(new Blob([JSON.stringify(content,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`my-life-planner-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('백업 파일을 만들었습니다.');}
+function download(){const content=makeBackup(data);const url=URL.createObjectURL(new Blob([JSON.stringify(content,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`my-life-planner-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('백업 파일을 만들었습니다.');}
+async function prepareBackup(file){
+  if(busy||!store||!canLeave())return;
+  const current=store;busy=true;notify('백업 파일을 확인하는 중입니다.');
+  try{
+    if(file.size>MAX_BACKUP_BYTES)throw Error('백업 파일은 10MB 이하만 가져올 수 있습니다.');
+    const backup=parseBackup(await file.text()),fresh=await current.load();
+    const plan=await planRestore(backup,fresh,current.user.id);
+    if(store!==current)throw Error('계정이 변경되었습니다. 파일을 다시 선택해 주세요.');
+    data=fresh;render();closeModal();
+    const dialog=document.createElement('dialog');dialog.className='edit-dialog';
+    dialog.innerHTML=`<div class="panel-head"><h2>백업 복원 미리보기</h2>${button('×','close-modal','aria-label="닫기"','icon-btn')}</div><p class="backup-file">${h(file.name)}</p><p>복원 계정: <b>${h(current.user.email||'체험 모드')}</b></p><p class="notice">없는 기록만 추가합니다. 같은 ID의 기록, 같은 날짜의 일기, 같은 습관·날짜의 실천 기록은 현재 내용을 유지합니다.</p><div class="backup-counts">${Object.entries(plan.counts).map(([t,c])=>`<div class="backup-row"><span>${h(TABLE_LABELS[t])}</span><span>추가 ${c.added}개 · 유지 ${c.skipped}개</span></div>`).join('')}</div><p><b>총 추가 ${plan.added}개 · 기존 기록 유지 ${plan.skipped}개</b></p>${!plan.added?'<p class="muted">추가할 기록이 없습니다.</p>':''}<p class="notice" role="alert" data-restore-error hidden></p><div class="form-actions">${button('현재 기록 JSON 내보내기','export')}${button('취소','close-modal')}${button('없는 기록 추가하기','restore-backup',plan.added?'':'disabled','primary')}</div>`;
+    restorePreview={store:current,backup:plan.backup};modal=dialog;
+    dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+    dialog.addEventListener('close',()=>{dialog.remove();if(modal===dialog){modal=null;restorePreview=null;}});
+    document.body.append(dialog);dialog.showModal();
+  }catch(error){notify(error.message||'백업 파일을 확인해 주세요.',true);}
+  finally{busy=false;}
+}
+async function confirmBackupRestore(){
+  if(busy||!restorePreview||restorePreview.store!==store)return;
+  const current=store,dialog=modal,backup=restorePreview.backup,errorBox=dialog.querySelector('[data-restore-error]');
+  const buttons=[...dialog.querySelectorAll('button')],submit=dialog.querySelector('[data-action="restore-backup"]');buttons.forEach(b=>b.disabled=true);submit.textContent='복원 중…';errorBox.hidden=true;busy=true;let committed=false;
+  try{
+    const result=await current.restoreBackup(backup);committed=true;
+    data=await current.load();closeModal();render();
+    const counts=Object.values(result.counts),added=counts.reduce((n,c)=>n+c.added,0),skipped=counts.reduce((n,c)=>n+c.skipped,0);
+    notify(`복원 완료: ${added}개 추가, 기존 기록 ${skipped}개 유지.`);
+  }catch(error){
+    if(committed){closeModal();store=null;data=blankData();loginScreen('복원은 저장되었으나 기록을 다시 불러오지 못했습니다. 다시 로그인해 확인해 주세요.');}
+    else if(current.mode==='cloud'&&!current.session){closeModal();store=null;data=blankData();loginScreen('세션이 만료되었습니다. 다시 로그인해 백업을 복원해 주세요.');}
+    else{errorBox.textContent=error.name==='QuotaExceededError'?'브라우저 저장 공간이 부족합니다. 기존 기록은 유지되었습니다.':error.message||'복원 결과를 확인하지 못했습니다. 새로고침 후 확인해 주세요.';errorBox.hidden=false;}
+  }finally{busy=false;if(dialog.isConnected){buttons.forEach(b=>b.disabled=false);submit.textContent='없는 기록 추가하기';}}
+}
+document.addEventListener('change',e=>{if(e.target.id!=='backup-file')return;const file=e.target.files?.[0];e.target.value='';if(file)void prepareBackup(file);});
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-action]');if(!b||busy)return;
+  if(b.dataset.action==='import-backup')document.querySelector('#backup-file')?.click();
+  else if(b.dataset.action==='restore-backup')await confirmBackupRestore();
+});
 function dirtyDiary(){const f=document.querySelector('#diary-form');if(!f)return false;const e=data.diary_entries.find(x=>x.entry_date===date)||{},v=Object.fromEntries(new FormData(f));return ['title','body','gratitude','tomorrow'].some(k=>v[k]!==String(e[k]??''))||mood!==safeMood(e.mood);}
 function canLeave(){return !dirtyDiary()||confirm('저장하지 않은 일기 변경사항이 있습니다. 이동할까요?');}
 let lastPage=page();window.addEventListener('hashchange',()=>{const p=page();if(p===lastPage)return;if(lastPage==='diary'&&p!==lastPage&&!canLeave()){location.hash=lastPage;return;}lastPage=p;if(store)render();});
-window.addEventListener('beforeunload',e=>{if(dirtyDiary()){e.preventDefault();e.returnValue='';}});
+window.addEventListener('beforeunload',e=>{if(dirtyDiary()||(busy&&restorePreview)){e.preventDefault();e.returnValue='';}});
 document.addEventListener('change',e=>{if(e.target.name==='selected-date'){if(canLeave())setDate(e.target.value||date);else e.target.value=date;}});
 
 document.addEventListener('click',async e=>{

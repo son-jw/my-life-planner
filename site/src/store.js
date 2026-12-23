@@ -1,5 +1,6 @@
 import {TABLES,blankData,makeId,iso,addDays,validateConfig} from './core.js';
 import {appRedirect,oauthError} from './oauth.js';
+import {validateBackup,planRestore} from './backup.js';
 const demoKey='mlp.demo.v1';
 const clone=x=>JSON.parse(JSON.stringify(x));
 export class DemoStore {
@@ -8,6 +9,14 @@ export class DemoStore {
   async save(table,row){assertTable(table);const d=await this.load();const idx=d[table].findIndex(x=>x.id===row.id);const r={...row,id:row.id||makeId()};if(idx<0)d[table].push(r);else d[table][idx]={...d[table][idx],...r};this.storage.setItem(demoKey,JSON.stringify(d));return clone(r);}
   async remove(table,id){assertTable(table);const d=await this.load();d[table]=d[table].filter(r=>r.id!==id);if(table==='goals')d.tasks=d.tasks.map(t=>t.goal_id===id?{...t,goal_id:null}:t);if(table==='habits')d.habit_logs=d.habit_logs.filter(x=>x.habit_id!==id);this.storage.setItem(demoKey,JSON.stringify(d));}
   async reset(){this.storage.removeItem(demoKey);}
+  async restoreBackup(input){
+    const backup=validateBackup(input),current=await this.load(),before=this.storage.getItem(demoKey);
+    const plan=await planRestore(backup,current,this.user.id);
+    if(this.storage.getItem(demoKey)!==before)throw Error('기록이 변경되었습니다. 파일을 다시 선택해 복원 내용을 확인해 주세요.');
+    const next=Object.fromEntries(TABLES.map(t=>[t,[...current[t],...plan.rows[t]]]));
+    this.storage.setItem(demoKey,JSON.stringify(next));
+    return {counts:plan.counts};
+  }
   async logout(){}
 }
 function assertTable(t){if(!TABLES.includes(t))throw Error('허용되지 않은 테이블입니다.');}
@@ -108,6 +117,18 @@ export class CloudStore {
   async load(){if(await this.api('/rest/v1/rpc/mlp_check_access',{method:'POST',body:{}})!==true){const error=Error('허용된 개인 계정이 아닙니다. 이메일 인증과 계정 설정을 확인해 주세요.');error.code='access_pending';throw error;}const data=blankData();await Promise.all(TABLES.map(async t=>{const rows=[];for(let offset=0;;offset+=500){const batch=await this.api(`/rest/v1/${t}?select=*&order=id.asc&offset=${offset}&limit=500`);if(!Array.isArray(batch))throw Error('잘못된 데이터 응답');rows.push(...batch);if(batch.length<500)break;}data[t]=rows;}));return data;}
   async save(t,row){assertTable(t);const {id,...fields}=row;delete fields.user_id;delete fields.created_at;delete fields.updated_at;const headers={Prefer:id?'return=representation':'return=representation,missing=default'};const r=await this.api(`/rest/v1/${t}${id?'?id=eq.'+encodeURIComponent(id):''}`,{method:id?'PATCH':'POST',body:fields,headers});if(!Array.isArray(r)||r.length!==1)throw Error('저장 대상이 없거나 권한이 없습니다.');return r[0];}
   async remove(t,id){assertTable(t);const r=await this.api(`/rest/v1/${t}?id=eq.${encodeURIComponent(id)}`,{method:'DELETE',headers:{Prefer:'return=representation'}});if(!Array.isArray(r)||r.length!==1)throw Error('삭제 대상이 없거나 권한이 없습니다.');}
+  async restoreBackup(input){
+    const backup=validateBackup(input);
+    if(!this.user?.id)throw Error('로그인 후 백업을 복원해 주세요.');
+    try{
+      const result=await this.api('/rest/v1/rpc/mlp_restore_backup',{method:'POST',body:{payload:backup}});
+      for(const t of TABLES){const c=result?.counts?.[t];if(!Number.isInteger(c?.added)||!Number.isInteger(c?.skipped)||c.added<0||c.skipped<0||c.added+c.skipped!==backup.data[t].length)throw Error('Invalid restore response');}
+      return result;
+    }catch(error){
+      const message=error.code==='PGRST202'?'복원 기능의 서버 준비가 완료되지 않았습니다. 관리자에게 문의해 주세요.':'복원 결과를 확인하지 못했습니다. 새로고침해 확인한 뒤 다시 시도해 주세요. 기존 기록은 덮어쓰지 않습니다.';
+      const safe=Error(message);safe.code='backup_restore_failed';throw safe;
+    }
+  }
   async deleteAccount(password,confirmation){
     if(this.accountDeletionEnabled!==true)throw Error('현재 회원 탈퇴를 사용할 수 없습니다. 관리자에게 문의해 주세요.');
     if(!this.user?.id)throw Error('다시 로그인해 주세요.');

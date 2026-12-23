@@ -25,6 +25,7 @@ jobs:
       - run: npm run test:rls
       - run: npm run test:owner
       - run: npm run test:google-signup
+      - run: npm run test:backup
       - run: npm run build
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}

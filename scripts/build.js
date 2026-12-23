@@ -26,6 +26,6 @@ for(const name of await readdir('dist/src')){
   await writeFile(path,source.replace(/(from\s*|import\s*\()(['"])(\.{1,2}\/[^'"]+\.js)\2/g,(_,prefix,quote,file)=>`${prefix}${quote}${file}?v=${assetVersion}${quote}`));
 }
 const html=await readFile('dist/index.html','utf8');
-await writeFile('dist/index.html',html.replace('./src/app.js',`./src/app.js?v=${assetVersion}`));
+await writeFile('dist/index.html',html.replace('./src/app.js',`./src/app.js?v=${assetVersion}`).replace('./assets/style.css',`./assets/style.css?v=${assetVersion}`));
 await writeFile('dist/.nojekyll','');
 console.log('Built dist/');
