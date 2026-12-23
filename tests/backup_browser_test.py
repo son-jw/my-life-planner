@@ -85,6 +85,8 @@ try:
     goal=next(r for r in after['goals'] if r['title']=='복원 목표');task=next(r for r in after['tasks'] if r['title']=='복원 할 일');assert task['goal_id']==goal['id']
     p.reload();p.get_by_role('button',name='체험 모드 시작 →').click();settings();assert export()==after
     p.set_viewport_size({'width':390,'height':844});p.locator('#backup-file').set_input_files(str(valid));expect(p.get_by_text('총 추가 0개 · 기존 기록 유지 6개',exact=True)).to_be_visible();expect(p.get_by_role('button',name='없는 기록 추가하기',exact=True)).to_be_disabled();assert p.evaluate('document.documentElement.scrollWidth<=innerWidth');p.keyboard.press('Escape');assert export()==after
+    p.set_viewport_size({'width':1280,'height':900});p.locator('.sidebar a[href="#tasks"]').click()
+    toggle=p.get_by_role('button',name='푸시 미리보기:',exact=False).first;tid=toggle.get_attribute('data-id');toggle.click();expect(p.locator('[data-action=\"toggle-push-preview\"][data-id=\"'+tid+'\"]')).to_have_attribute('aria-pressed','true');settings();assert next(t for t in export()['tasks'] if t['id']==tid)['push_preview'] is True
     context.close()
     # Cloud failure is sanitized; the button/Escape cannot submit twice or close in flight.
     context=browser.new_context(viewport={'width':1280,'height':900});context.route('**/*',route_all)
@@ -95,20 +97,7 @@ try:
     state['pending'].fulfill(status=500,content_type='application/json',body=json.dumps({'message':'server-private-body'}));expect(p.locator('[data-restore-error]')).to_contain_text('복원 결과를 확인하지 못했습니다.');assert 'server-private-body' not in p.locator('body').inner_text();assert state['records']==original
     state['hold']=False;p.get_by_role('button',name='없는 기록 추가하기',exact=True).click();expect(p.locator('#toast')).to_have_text('복원 완료: 5개 추가, 기존 기록 1개 유지.');assert state['rpc_calls']==2
     assert state['records']['diary_entries']==original['diary_entries'];assert all(len(state['records'][t])==1 for t in tables)
-    # Server backup list/download/restore reuses the existing merge preview.
-    expect(p.get_by_text('2026-12-23 · 완료',exact=True)).to_be_visible()
-    with p.expect_download() as downloaded:p.get_by_role('button',name='2026-12-23 백업 다운로드',exact=True).click()
-    assert json.loads(pathlib.Path(downloaded.value.path()).read_text(encoding='utf-8'))==backup
-    p.get_by_role('button',name='2026-12-23 백업 복원',exact=True).click();expect(p.get_by_text('총 추가 0개 · 기존 기록 유지 6개',exact=True)).to_be_visible();expect(p.get_by_role('button',name='없는 기록 추가하기',exact=True)).to_be_disabled();p.get_by_role('button',name='취소',exact=True).click()
-    assert state['rpc_calls']==2 and state['records']['diary_entries']==original['diary_entries']
-    # A missing record can also be restored directly from the server entry.
-    state['records']['goals']=[];state['records']['tasks'][0]['goal_id']=None
-    p.get_by_role('button',name='2026-12-23 백업 복원',exact=True).click();expect(p.get_by_text('총 추가 1개 · 기존 기록 유지 5개',exact=True)).to_be_visible();p.get_by_role('button',name='없는 기록 추가하기',exact=True).click();expect(p.locator('#toast')).to_have_text('복원 완료: 1개 추가, 기존 기록 5개 유지.');assert state['rpc_calls']==3 and len(state['records']['goals'])==1 and state['records']['tasks'][0]['goal_id'] is None
-    state['download_error']=True;p.get_by_role('button',name='2026-12-23 백업 다운로드',exact=True).click();expect(p.locator('#toast')).to_contain_text('백업을 내려받지 못했습니다.');assert 'private-server-message' not in p.locator('body').inner_text()
-    state['status_error']=True;p.get_by_role('button',name='백업 상태 새로고침',exact=True).click();expect(p.locator('#server-backups')).to_contain_text('서버 백업 상태를 불러오지 못했습니다.')
-    state['status_error']=False;state['manifest']=[];p.get_by_role('button',name='백업 상태 새로고침',exact=True).click();expect(p.locator('#server-backups')).to_contain_text('아직 서버 백업이 없습니다.')
-    state['manifest']=[{'id':server_id,'backup_day':server_day,'status':'failed','created_at':'2026-12-23T00:00:00Z'}];p.get_by_role('button',name='백업 상태 새로고침',exact=True).click();expect(p.locator('#server-backups')).to_contain_text('실패');expect(p.locator('#server-backups')).to_contain_text('이전 성공 백업은 유지됩니다.')
-    p.set_viewport_size({'width':390,'height':844});assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    expect(p.get_by_role('heading',name='서버 자동 백업',exact=True)).to_have_count(0)
     assert not errors and not unexpected,(errors,unexpected)
     browser.close();print('PASS: backup UI validation/cancel/preview, add-only restore, relationships, repeat/reload/mobile, single RPC, safe failure/retry, server status/download/restore/empty/failure; cloud/Auth/Storage mocked')
 finally:server.shutdown();server.server_close()

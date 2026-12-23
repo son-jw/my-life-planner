@@ -75,3 +75,5 @@ test('demo detects a concurrent change while preparing restore instead of losing
   await assert.rejects(()=>demo.restoreBackup(backupFixture()),/기록이 변경/);
   assert.ok((await demo.load()).goals.some(r=>r.id===fixtureId(555)));assert.equal((await demo.load()).events.length,1);
 });
+
+test('TODO preview flag survives export/validation and invalid privacy values are rejected',()=>{const b=backupFixture();b.data.tasks[0].push_preview=true;assert.equal(validateBackup(b).data.tasks[0].push_preview,true);assert.equal(makeBackup(b.data).data.tasks[0].push_preview,true);b.data.tasks[0].push_preview='true';assert.throws(()=>validateBackup(b));});
