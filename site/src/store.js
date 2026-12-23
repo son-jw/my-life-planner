@@ -134,6 +134,10 @@ export class CloudStore {
     try{return await this.api('/functions/v1/family-groups',{method:'POST',body:{action,...fields}});}
     catch{throw Error('그룹 요청을 처리하지 못했습니다. 연결과 가입 권한을 확인해 주세요. 초대는 만료·취소되었거나 이미 사용됐을 수 있습니다.');}
   }
+  async calendarRequest(action,fields={}){
+    try{return await this.api('/functions/v1/family-groups',{method:'POST',body:{...fields,action:'calendar_'+action}});}
+    catch(e){const error=Error(e.status===409?'다른 멤버가 일정을 변경하거나 삭제했습니다. 작성 중인 내용을 확인한 뒤 최신 내용을 불러와 주세요.':'공유 일정을 처리하지 못했습니다. 연결·그룹 가입 상태와 입력 내용을 확인해 주세요.');error.conflict=e.status===409;throw error;}
+  }
   async pushRequest(action,device_id,fields={}){
     try{return await this.api('/functions/v1/todo-push',{method:'POST',body:{action,device_id,...fields}});}
     catch{throw Error(action==='test'?'테스트 발송을 요청하지 못했습니다. 1분 후 다시 시도해 주세요.':'알림 상태를 확인하지 못했습니다. 연결과 로그인 상태를 확인한 뒤 다시 시도해 주세요.');}

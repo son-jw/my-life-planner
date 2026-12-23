@@ -2,6 +2,8 @@
 
 ## 현재 아키텍처
 
+공유 일정은 개인 `public.events`와 별도인 `mlp_private.family_events`에 저장합니다. `group-calendar.js` → CloudStore → 기존 그룹 Edge → 서비스 전용 `mlp_family_calendar` RPC에서 현재 활성 멤버와 작성자/그룹장 권한을 검사합니다. 버전 비교로 오래된 수정·삭제를 거절하며 회원 자격 변경과 같은 그룹 잠금을 사용합니다. [공유 캘린더 상세](GROUP_CALENDAR.md).
+
 가족·친구 그룹은 별도 `groups.js` → CloudStore → `family-groups` Edge → 서비스 역할 전용 RPC → RLS가 켜진 private 그룹/멤버/초대 테이블 경로를 사용합니다. Auth에서 확인한 사용자만 actor로 전달하고 모든 작업에서 활성 멤버/그룹장 권한을 검증합니다. 개인 6개 테이블과 권한은 유지합니다. [그룹 설계·제한·검증](FAMILY_GROUPS.md).
 
 브라우저 (HTML/CSS/ESM) → store.js → Supabase Auth + PostgREST → PostgreSQL RLS.

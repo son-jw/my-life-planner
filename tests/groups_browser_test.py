@@ -27,6 +27,7 @@ def route_all(route):
    if a=='list':respond(route,{'groups':[{'id':gid,'name':state['group'],'is_owner':state['owner']}] if state['member'] else []})
    elif a=='create':state.update(group=b['title'],member=b['nickname'],owner=True);respond(route,{'group_id':gid})
    elif a=='detail':respond(route,{'id':gid,'name':state['group'],'is_owner':state['owner'],'members':[{'id':uid,'nickname':state['member'],'is_me':True,'is_owner':state['owner']}],'invites':[{'id':gid,'expires_at':'2099-01-01T00:00:00Z','revoked':state.get('revoked',False),'used':False}] if state.get('invited') else []})
+   elif a=='calendar_list':respond(route,{'events':[]})
    elif a=='invite':state['invited']=True;respond(route,{'token':token})
    elif a=='revoke':state['revoked']=True;respond(route,{'ok':True})
    elif a=='preview':respond(route,{'group_id':gid,'name':'친구 그룹','already_member':False})

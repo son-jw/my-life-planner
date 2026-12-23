@@ -4,6 +4,8 @@
 
 ## A. Supabase
 
+공유 캘린더는 `20261223084649_family_shared_calendar.sql`과 기존 `family-groups` Edge 업데이트를 적용합니다. 운영 이력은 동일 SQL의 `20261223085429_family_shared_calendar`입니다. 개인 events나 기존 그룹 데이터를 초기화하지 않습니다. [권한·배포·검증·백업 범위](GROUP_CALENDAR.md)를 확인하세요.
+
 가족·친구 그룹 추가 시 새 `family_group_invites` 마이그레이션과 `family-groups` Edge 함수를 배포합니다. 기존 계정/개인 테이블을 초기화하지 않습니다. 함수 내부에서 Auth 및 Google 접근을 검사하므로 해당 함수만 `verify_jwt=false`를 사용합니다. 별도 비밀 키나 Google 설정 변경은 없습니다. [그룹 배포·검증](FAMILY_GROUPS.md).
 
 현재 운영 그룹 마이그레이션 이력은 `20261223083426_family_group_invites`, 로컬 파일은 `20261223082403_family_group_invites.sql`로 내용이 같습니다. 적용 도구가 운영 버전을 부여했으므로 로컬 시각만 보고 중복 적용하거나 전체 `db push`를 실행하지 않습니다.
