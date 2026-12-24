@@ -5,7 +5,7 @@ const id=n=>`00000000-0000-0000-0000-${String(n).padStart(12,'0')}`,url='https:/
 const subscription={endpoint:'https://fcm.googleapis.com/fcm/send/synthetic',keys:{p256dh:deviceKeys.publicKey,auth:Buffer.alloc(16).toString('base64url')}};
 const req=(b,token)=>new Request(url+'/functions/v1/todo-push',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(b)});
 test('push worker rejects invalid/replayed jobs and records provider acceptance, expiry, failure and uncertainty',async()=>{
- for(const outcome of [201,410,503,'network','replay']){const finished=[];let sent=0;const h=createTodoPushHandler({url,publicKey:'public',serviceKey:'server',push:webpush,fetcher:async(u,o)=>{
+ for(const outcome of [201,410,503,'network','replay']){const finished=[];let sent=0;const brandedPush={...webpush,generateRequestDetails(s,p,o){const data=JSON.parse(p);assert.equal(data.title,'Dayweave 테스트 알림');assert.equal(data.tag,'mlp-test-'+id(1));assert.equal(o.topic,'mlp-test');return webpush.generateRequestDetails(s,p,o);}};const h=createTodoPushHandler({url,publicKey:'public',serviceKey:'server',push:brandedPush,fetcher:async(u,o)=>{
   if(u.endsWith('/mlp_push_claim'))return Response.json(outcome==='replay'?null:{kind:'test',day:'2026-12-23',subscription,keys,receipt_token:id(3)});
   if(u.endsWith('/mlp_push_finish')){finished.push(JSON.parse(o.body).result);return Response.json(true);}
   assert.equal(u,subscription.endpoint);sent++;assert.ok(o.body.length>0);assert.equal(o.redirect,'error');if(outcome==='network')throw Error('private provider secret');return new Response(null,{status:outcome});

@@ -27,7 +27,7 @@ export function createTodoPushHandler({url,publicKey,serviceKey,push,fetcher=fet
           if(!j.keys?.publicKey){const keys=push.generateVAPIDKeys();await rpc('mlp_push_keys',{pub:keys.publicKey,priv:keys.privateKey});}
           await rpc('mlp_push_finish',{...args,result:'accepted'});return reply(200,{configured:true});
         }
-        const payload=JSON.stringify({title:j.kind==='test'?'Life Planner 테스트 알림':'Life Planner 아침 TODO',
+        const payload=JSON.stringify({title:j.kind==='test'?'Dayweave 테스트 알림':'Dayweave 아침 TODO',
           body:j.preview_body||(j.kind==='test'?'푸시가 연결되었습니다. 눌러서 할 일을 확인하세요.':'오늘 확인할 할 일이 있습니다. 눌러서 확인하세요.'),
           tag:j.kind==='test'?'mlp-test-'+b.job_id:'mlp-todo-'+j.day,job_id:b.job_id,receipt_token:j.receipt_token,
           receipt_url:url+'/functions/v1/todo-push'});

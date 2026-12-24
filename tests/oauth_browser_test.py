@@ -262,7 +262,7 @@ try:
 
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-        page.get_by_role("button", name="테마 전환", exact=True).first.click()
+        page.get_by_role("button", name="컬러 모드 전환", exact=True).first.click()
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         clear_login()
         expect(page.get_by_role("button", name="Google로 계속하기", exact=True)).to_be_visible()

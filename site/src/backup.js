@@ -46,7 +46,7 @@ function row(table,r){
 
 export function validateBackup(backup){
   keys(backup,['format','exported_at','data']);
-  if(backup.format!==BACKUP_FORMAT)invalid('My Life Planner v1 JSON 백업 파일을 선택해 주세요.');
+  if(backup.format!==BACKUP_FORMAT)invalid('Dayweave와 호환되는 v1 JSON 백업 파일을 선택해 주세요.');
   timestamp(backup.exported_at);keys(backup.data,TABLES);
   const data=blankData(),ids={},naturalKeys=new Set();let count=0;
   for(const table of TABLES){

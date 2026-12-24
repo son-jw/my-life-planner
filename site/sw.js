@@ -1,6 +1,6 @@
 const VERSION='__BUILD_VERSION__',CACHE='mlp-shell-'+VERSION,BASE=new URL('./',self.location.href);
-const STATIC=['offline.html','assets/offline.css','assets/icons/icon-192.png','assets/icons/icon-512.png'];
-self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(STATIC.map(p=>new URL(p,BASE).href)))));
+const STATIC=['offline.html','assets/offline.css','assets/themes.css','src/appearance.js','src/offline.js','assets/icons/icon-192.png','assets/icons/icon-512.png'];
+self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(STATIC.map(p=>new Request(new URL(p,BASE).href,{cache:'reload'}))))));
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([caches.keys().then(names=>Promise.all(names.filter(n=>n.startsWith('mlp-shell-')&&n!==CACHE).map(n=>caches.delete(n)))),self.clients.claim()])));
 self.addEventListener('message',event=>{if(event.data?.type==='SKIP_WAITING')self.skipWaiting();});
 self.addEventListener('fetch',event=>{
@@ -18,7 +18,7 @@ async function receipt(d){
 }
 self.addEventListener('push',event=>event.waitUntil((async()=>{
   let d={};try{d=event.data?.json()||{};}catch{}
-  await self.registration.showNotification(typeof d.title==='string'?d.title.slice(0,100):'Life Planner',{
+  await self.registration.showNotification(typeof d.title==='string'?d.title.slice(0,100):'Dayweave',{
     body:typeof d.body==='string'?d.body.slice(0,200):'할 일을 확인해 주세요.',icon:new URL('assets/icons/icon-192.png',BASE).href,
     badge:new URL('assets/icons/icon-192.png',BASE).href,tag:typeof d.tag==='string'?d.tag.slice(0,100):'mlp-todo',renotify:false,data:d});
   await receipt(d);

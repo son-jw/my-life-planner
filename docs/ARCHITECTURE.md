@@ -2,6 +2,8 @@
 
 ## 현재 아키텍처
 
+Dayweave 외관은 동기 head 스크립트 `appearance.js`와 의미 토큰 `themes.css`로 구성합니다. 디자인 테마(생산성/감성/고양이)와 컬러 모드(light/dark/system)를 분리하고 기존 data-theme는 해석된 컬러 모드로 유지합니다. 계정별 로컬 환경 설정만 추가하며 업무 store/그룹 권한과 결합하지 않습니다. [기존 설정 인계·PWA 식별 보존·검증](DAYWEAVE_REBRAND.md).
+
 공유 일정은 개인 `public.events`와 별도인 `mlp_private.family_events`에 저장합니다. `group-calendar.js` → CloudStore → 기존 그룹 Edge → 서비스 전용 `mlp_family_calendar` RPC에서 현재 활성 멤버와 작성자/그룹장 권한을 검사합니다. 버전 비교로 오래된 수정·삭제를 거절하며 회원 자격 변경과 같은 그룹 잠금을 사용합니다. [공유 캘린더 상세](GROUP_CALENDAR.md).
 
 가족·친구 그룹은 별도 `groups.js` → CloudStore → `family-groups` Edge → 서비스 역할 전용 RPC → RLS가 켜진 private 그룹/멤버/초대 테이블 경로를 사용합니다. Auth에서 확인한 사용자만 actor로 전달하고 모든 작업에서 활성 멤버/그룹장 권한을 검증합니다. 개인 6개 테이블과 권한은 유지합니다. [그룹 설계·제한·검증](FAMILY_GROUPS.md).

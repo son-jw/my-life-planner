@@ -46,7 +46,7 @@ try:
   p.get_by_role('button',name='알림 끄기',exact=True).click();expect(p.get_by_text('이 기기: 수신 OFF',exact=True)).to_be_visible()
   second=ctx.new_page();second.goto(base+'#settings');expect(second.get_by_text('pwa@example.test',exact=True)).to_be_visible();assert second.locator('#app .shell').count()==1;second.close()
   urls=p.evaluate('caches.keys().then(async ns=>(await Promise.all(ns.map(async n=>(await (await caches.open(n)).keys()).map(r=>r.url)))).flat())')
-  assert len(urls)==4 and all('/offline' in u or '/icons/' in u for u in urls),urls
+  assert sorted(urls)==sorted(base+p for p in ['offline.html','assets/offline.css','assets/themes.css','src/appearance.js','src/offline.js','assets/icons/icon-192.png','assets/icons/icon-512.png']),urls
   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
   p.get_by_role('button',name='로그아웃',exact=True).click();expect(p.get_by_role('button',name='Google로 계속하기',exact=True)).to_be_visible();assert p.evaluate('localStorage.getItem("mlp.auth.v1.push-browser-test.supabase.co")') is None
   ctx.set_offline(True);p.reload();expect(p.get_by_text('인터넷 연결을 확인해 주세요.',exact=True)).to_be_visible();expect(p.get_by_text('이 화면에서는 기록을 저장하지 않습니다.',exact=True)).to_be_visible()
