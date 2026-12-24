@@ -26,7 +26,9 @@ export async function enablePush(cloud){
   const id=deviceId(cloud.user.id),state=await cloud.pushRequest('status',id);
   if(!state.configured)throw Error('푸시 서버를 준비 중입니다. 잠시 후 다시 시도해 주세요.');
   const r=await worker();let sub=await r.pushManager.getSubscription();
-  if(sub){const current=new Uint8Array(sub.options.applicationServerKey||[]),expected=keyBytes(state.public_key);if(current.length!==expected.length||current.some((b,i)=>b!==expected[i])){await sub.unsubscribe();sub=null;}}
+  // An expired provider endpoint can remain in the browser even with the same
+  // VAPID key. Renew it on this explicit user interaction instead of reusing it.
+  if(sub){const current=new Uint8Array(sub.options.applicationServerKey||[]),expected=keyBytes(state.public_key);if(state.last_result==='expired'||current.length!==expected.length||current.some((b,i)=>b!==expected[i])){if(await sub.unsubscribe()!==true)throw Error('이전 알림 연결을 해제하지 못했습니다. 잠시 후 다시 눌러 주세요.');sub=null;}}
   if(!sub)sub=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(state.public_key)});
   try{return await cloud.pushRequest('register',id,{subscription:sub.toJSON()});}
   catch(error){await sub.unsubscribe().catch(()=>{});throw error;}

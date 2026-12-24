@@ -83,10 +83,20 @@ node tests/auth_providers_browser_test.mjs
 
 `verify:build`에는 유효한 형식의 공개 Supabase 설정이 필요하다. 로컬 검증은 가상 프로젝트/키로 빌드하며 운영 연결을 검증한 것으로 표현하지 않는다. 브라우저 테스트는 Playwright 설치 또는 ESM 진입점의 파일 URL인 `MLP_PLAYWRIGHT_MODULE`, 필요 시 `MLP_CHROMIUM` 실행 파일 경로를 사용한다. 모든 외부 인증 응답은 모의 처리하고 실제 계정 로그인/메일/푸시 발송은 하지 않는다.
 
-현재 로컬 결과: Node 86개, 기존 SQL 8개 실행 항목과 신규 제공자 SQL 1개, 모바일 Chrome Pages/OAuth 브라우저 검증 통과. Google 전용 및 다중 제공자 설정으로 각각 빌드/검증했으며, 기존 운영 공개 설정을 사용한 Google 전용 빌드도 통과했다. 실제 카카오·네이버 계정 인증은 미완료다.
+현재 로컬 결과: Node 89개(만료 푸시 구독 갱신 3개 포함), 기존 SQL 8개 실행 항목과 신규 제공자 SQL 1개, 모바일 Chrome Pages/OAuth 브라우저 검증 통과. Google 전용 및 다중 제공자 설정으로 각각 빌드/검증했으며, 기존 운영 공개 설정을 사용한 Google 전용 빌드도 통과했다. 실제 카카오·네이버 계정 인증은 미완료다.
 
 운영 DB 적용 직후 회원/identity·개인 기록·그룹·백업·푸시 구독/키·cron·RLS 정책의 전후 집계/지문이 모두 일치했다. 원문 데이터·계정 식별자·지문 값·비밀키는 저장소에 기록하지 않는다. 기존 두 사용자의 Auth UID로 실제 `authenticated` 역할의 개인 6개 테이블/백업 격리, Google 접근 게이트, `service_role`의 기존 푸시 상태 및 그룹 목록 접근, `anon` 읽기 차단을 읽기 전용 트랜잭션으로 확인했다. 카카오/네이버 비활성, 공통 게이트 7개 함수 적용, 등록 누락 0건, 설정 테이블의 client/Auth 관리자/service_role 접근 차단도 확인했다.
 
 운영 보안·성능·상태 검사는 모두 완료됐고 신규 경고는 없었다. 기존 [비밀번호 유출 방지 비활성 경고](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection) 1건은 적용 전후 동일하다. 이번 Google 전용 배포에서 비밀번호 가입을 활성화하지 않는다.
+
+## 운영 배포 및 실제 푸시 후속 확인
+
+첫 배포 커밋 `fe96ff0`의 [GitHub Actions](https://github.com/son-jw/my-life-planner/actions/runs/51527130221)는 전체 테스트·빌드·Pages 배포를 통과했다. 운영 HTTP 200, 실제 Google 활성/공개 가입 상태, Google 전용 UI, SDK PKCE 진입과 Pages 복귀 주소, Supabase의 Google 인증 HTTP 302 및 callback을 확인했다. 실제 계정 선택·동의·로그인 완료를 대신 수행하지 않았다.
+
+배포 직후 기준 비교에서 기존 푸시 구독/키가 동일했지만, 기존 관리자 기기 한 대에 대한 테스트 발송은 제공자의 HTTP 404/410에 해당하는 `expired`로 끝났다. 서버는 기존 만료 처리에 따라 해당 기기를 비활성화했고 새 표시 응답은 없었다. 이것을 정상 수신으로 보고하지 않는다. 만료 endpoint를 임의로 재활성화하거나 테스트를 반복 발송하지 않는다.
+
+후속 수정은 사용자가 **이 기기 알림 켜기**를 누를 때 서버 상태가 `expired`라면 같은 VAPID 키여도 브라우저의 이전 구독을 해제하고 새로 구독하도록 한다. 정상 구독은 유지하며, 이전 구독 해제 실패 시 등록을 중단하고 새 등록 실패 시 새 구독을 정리한다. 이 동작의 로컬 테스트 3개를 추가했다.
+
+사용자 확인 순서: 앱 업데이트 적용 → Google 로그인과 기존 기록 확인 → 설정에서 **이 기기 알림 켜기** → **테스트 알림 보내기**. 그 뒤 서버의 발송 접수와 해당 작업 이후의 기기 표시 응답을 함께 확인한다. 기기 재등록 전까지 실제 푸시 수신 검증은 미완료다.
 
 참고: [Supabase identity linking](https://supabase.com/docs/guides/auth/auth-identity-linking), [Kakao](https://supabase.com/docs/guides/auth/social-sign-in/auth-kakao), [Custom OAuth/OIDC](https://supabase.com/docs/guides/auth/custom-oauth-providers), [네이버 개발 가이드](https://developers.naver.com/docs/login/devguide/devguide.md).
