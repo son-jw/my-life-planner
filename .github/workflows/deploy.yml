@@ -30,6 +30,7 @@ jobs:
       - run: npm run test:push
       - run: npm run test:groups
       - run: npm run test:group-backup
+      - run: npm run test:auth-providers
       - run: npm run build
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
@@ -37,6 +38,9 @@ jobs:
           ACCOUNT_DELETION_ENABLED: ${{ vars.ACCOUNT_DELETION_ENABLED }}
           GOOGLE_ONLY: 'true'
           PRIVATE_GOOGLE_ONLY: 'false'
+          # Keep this release Google-only until a separate provider rollout.
+          AUTH_PROVIDERS: 'google'
+          ACCOUNT_LINKING_ENABLED: 'false'
       - run: npm run verify:build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

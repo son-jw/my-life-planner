@@ -2,6 +2,7 @@ import {captureGroupInvite,hasGroupInvite,mountGroups} from './groups.js';
 import {config} from './config.js';
 import {DemoStore,CloudStore} from './store.js';
 import {readAuthCallback,oauthMessage} from './oauth.js';
+import {authOptions,providerDetails} from './auth-providers.js';
 import {parseBackup,makeBackup,planRestore,TABLE_LABELS,MAX_BACKUP_BYTES} from './backup.js';
 import {initializePwa,installationStatus,installPwa,updatePwa,pushSupported,enablePush,disablePush,pushState,testPush} from './pwa.js';
 import {rememberDevice} from './session-storage.js';
@@ -40,14 +41,14 @@ appearance.subscribe(syncAppearanceUi);
 function loginScreen(message='',email=''){
   appearance.setScope('guest');
   const privateMode=config.privateGoogleOnly===true,googleOnly=privateMode||config.googleOnly!==false,signingUp=!googleOnly&&authMode==='signup';
-  const inviteNotice=hasGroupInvite()?'<p class="notice">그룹 초대가 있습니다. Google 로그인 후 가입 내용을 확인해 주세요.</p>':'';
-  const form=validateConfig(config)?googleOnly?`<p class="notice">${privateMode?'지정된 Google 계정으로만 사용할 수 있는 개인 공간입니다.':'Google 계정으로 누구나 시작할 수 있습니다. 처음 이용하면 자동으로 가입되며, 내 기록은 나만 볼 수 있습니다.'}</p><label class="field remember-device"><span><input type="checkbox" id="remember-device" ${localStorage.getItem('mlp.remember-device')==='true'?'checked':''}> 이 개인 기기에서 로그인 유지</span></label><p class="fine">공용 기기에서는 선택하지 마세요. 로그아웃하면 저장된 로그인도 삭제합니다.</p>${button('Google로 계속하기','google-login','','google-button wide')}`:`<form id="${signingUp?'signup-form':'login-form'}">
+  const inviteNotice=hasGroupInvite()?`<p class="notice">그룹 초대가 있습니다. ${authOptions(config).providers.length===1?'Google 로그인':'로그인'} 후 가입 내용을 확인해 주세요.</p>`:'';
+  const form=validateConfig(config)?googleOnly?`<p class="notice">${privateMode?'지정된 Google 계정으로만 사용할 수 있는 개인 공간입니다.':(authOptions(config).providers.length>1?'소셜 계정으로 시작하세요. 처음 이용하면 자동으로 가입되며, 내 기록은 나만 볼 수 있습니다.':'Google 계정으로 누구나 시작할 수 있습니다. 처음 이용하면 자동으로 가입되며, 내 기록은 나만 볼 수 있습니다.')}</p><label class="field remember-device"><span><input type="checkbox" id="remember-device" ${localStorage.getItem('mlp.remember-device')==='true'?'checked':''}> 이 개인 기기에서 로그인 유지</span></label><p class="fine">공용 기기에서는 선택하지 마세요. 로그아웃하면 저장된 로그인도 삭제합니다.</p>${oauthLoginButtons()}`:`<form id="${signingUp?'signup-form':'login-form'}">
     ${label('이메일',input('email',email,'email','required autocomplete="username"'))}
     ${label('비밀번호',input('password','','password',signingUp?'required minlength="8" autocomplete="new-password" aria-describedby="signup-password-help"':'required autocomplete="current-password"'))}
     ${signingUp?`<p class="fine" id="signup-password-help">비밀번호는 8자 이상 입력해 주세요.</p><p class="fine">이메일 인증 후 나만의 다이어리를 사용할 수 있습니다.</p>${label('비밀번호 확인',input('passwordConfirm','','password','required minlength="8" autocomplete="new-password"'))}`:''}
     <p class="notice auth-error" data-auth-error role="alert" hidden></p>
     <button class="btn primary wide" type="submit">${signingUp?'회원가입':'로그인'}</button>
-  </form>${button('Google로 계속하기','google-login','','google-button wide')}${button(signingUp?'이미 계정이 있나요? 로그인':'처음이신가요? 회원가입',signingUp?'auth-login':'auth-signup','','wide')}`:`<div class="notice">Supabase 설정 전입니다. 설치 가이드에 따라 URL과 공개 키를 입력하면 로그인할 수 있습니다.</div>`;
+  </form>${oauthLoginButtons()}${button(signingUp?'이미 계정이 있나요? 로그인':'처음이신가요? 회원가입',signingUp?'auth-login':'auth-signup','','wide')}`:`<div class="notice">Supabase 설정 전입니다. 설치 가이드에 따라 URL과 공개 키를 입력하면 로그인할 수 있습니다.</div>`;
   root.innerHTML=`<main class="login"><section class="login-card"><div class="login-art"><img class="brand-logo" src="./assets/icons/icon-192.png" alt="">${cat('hope')}<p class="eyebrow">Better days, together.</p><h1>Dayweave<span>.</span></h1><p>나의 하루와 소중한 사람들의 일정을<br>함께 엮어가요.</p></div><div class="login-form"><p class="eyebrow">YOUR PERSONAL SPACE</p><h2>${signingUp?'나만의 기록 시작하기':'나만의 다이어리'}</h2><p class="muted">${signingUp?'이메일과 비밀번호로 계정을 만들어 주세요.':'개인 계정으로 로그인해 주세요.'}</p>${message?`<p class="notice" role="status">${h(message)}</p>`:''}${inviteNotice}${form}<button type="button" class="btn wide" data-action="demo">체험 모드 시작 →</button><p class="fine">체험 데이터는 이 브라우저에만 저장됩니다. 실제 개인정보는 입력하지 마세요.</p>${button(appearance.get().resolvedMode==='dark'?'☀ 라이트 모드':'☾ 다크 모드','theme')}</div></section></main>`;syncAppearanceUi();
 }
 function authErrorMessage(error){
@@ -79,7 +80,7 @@ async function start(s){
   catch(e){
     if(s.mode==='cloud')s.clear();
     store=null;data=blankData();
-    const denied=s.privateGoogleOnly?'지정된 Google 계정과 관리자 설정을 확인해 주세요.':s.googleOnly?'Google 계정의 인증을 확인하지 못했습니다. 다시 로그인해 주세요.':'계정 사용 준비가 완료되지 않았습니다. 이메일 인증을 확인하고 계속되면 관리자에게 문의해 주세요.';
+    const denied=s.privateGoogleOnly?'지정된 Google 계정과 관리자 설정을 확인해 주세요.':s.googleOnly?(s.providers.length>1?'계정의 인증을 확인하지 못했습니다. 기존에 사용하던 로그인 방식으로 다시 시도해 주세요.':'Google 계정의 인증을 확인하지 못했습니다. 다시 로그인해 주세요.'):'계정 사용 준비가 완료되지 않았습니다. 이메일 인증을 확인하고 계속되면 관리자에게 문의해 주세요.';
     loginScreen(e.code==='access_pending'?denied:'데이터를 불러오지 못했습니다: '+e.message);
   }
 }
@@ -101,8 +102,18 @@ function habitList(day){return list(data.habits.filter(x=>x.active&&(!x.start_da
 function habits(){const week=weekGrid(date);return heading('ONE DAY AT A TIME','습관 관리','완벽함보다 꾸준함을 기록하세요.',button('+ 습관 추가','new-habit','','primary'))+`<section class="panel"><div class="panel-head"><h2>주간 실천</h2>${dateToolbar()}</div><div class="table-scroll"><table><thead><tr><th>습관</th>${week.map(d=>`<th>${h(short(d))}</th>`).join('')}<th>관리</th></tr></thead><tbody>${list(data.habits,a=>`<tr><th>${h(a.title)}${a.active?'':' (중지)'}</th>${week.map(d=>{const l=data.habit_logs.some(x=>x.habit_id===a.id&&x.log_date===d);return `<td>${a.start_date>d||d>today()||!a.active?'<span class="muted">—</span>':`<button class="check ${l?'checked':''}" aria-label="${h(a.title)} ${d} ${l?'실천 취소':'실천 완료'}" data-action="habit-toggle" data-id="${h(a.id)}" data-date="${d}">${l?'✓':''}</button>`}</td>`;}).join('')}<td>${button('수정','edit-habit',`data-id="${h(a.id)}"`,'small')}</td></tr>`,'').replace('<p class="empty"></p>','<tr><td colspan="9">습관을 추가해 주세요.</td></tr>')}</tbody></table></div></section>${panel('선택 날짜 실천',date>today()?'<p class="empty">미래 날짜는 기록할 수 없습니다.</p>':habitList(date))}`;}
 function review(){const month=date.slice(0,7),ts=data.tasks.filter(t=>t.due_date?.startsWith(month)),ds=data.diary_entries.filter(t=>t.entry_date.startsWith(month)),done=ts.filter(t=>t.status==='done').length,p=ts.length?Math.round(done/ts.length*100):0;return heading('REFLECT & RESET','월간 회고','숫자로 돌아보는 나의 기록.',`<div class="date-toolbar">${button('‹','prev-month','','icon-btn')}${h(month)}${button('›','next-month','','icon-btn')}</div>`)+`<div class="stats"><div class="stat"><small>할 일 완료율</small><strong>${p}%</strong>${bar(p)}</div><div class="stat"><small>완료한 할 일</small><strong>${done}<em> / ${ts.length}</em></strong></div><div class="stat"><small>일기 작성</small><strong>${ds.length}<em> 일</em></strong></div><div class="stat"><small>습관 실천</small><strong>${data.habit_logs.filter(x=>x.log_date.startsWith(month)).length}<em> 회</em></strong></div></div>${panel('이번 달의 기분',`<div class="mood-summary">${Object.entries(MOODS).map(([v,n])=>`<div>${cat(v)}<b>${ds.filter(e=>e.mood===v).length}</b><small>${n}</small></div>`).join('')}</div>`)}${panel('이번 달 일기',list([...ds].sort((a,b)=>b.entry_date.localeCompare(a.entry_date)),r=>`<button class="entry-link" data-action="choose-date" data-date="${h(r.entry_date)}">${cat(r.mood)}<span><b>${h(r.title||'제목 없는 일기')}</b><small>${h(r.entry_date)}</small></span>›</button>`))}`;}
 function accountDeletionPanel(){return store.mode==='cloud'&&store.accountDeletionEnabled?panel('회원 탈퇴',`<p class="muted">탈퇴하면 계정과 일기·목표·할 일·일정·습관 기록이 영구 삭제됩니다. 먼저 데이터를 내보내 안전하게 보관하세요.</p>${button('회원 탈퇴','delete-account','','danger')}`):'';}
+function oauthLoginButtons(){
+  return authOptions(config).providers.map(provider=>button(`${h(providerDetails(provider).label)}로 계속하기`,provider==='google'?'google-login':'oauth-login',`data-provider="${provider}"`,'google-button wide')).join('');
+}
 function googleAccountPanel(){
   if(store.mode!=='cloud')return '';
+  if(store.providers.length>1||(store.googleOnly&&store.authOptions.linking)){
+    const rows=store.providers.map(provider=>{
+      const details=providerDetails(provider),identities=store.user.identities?.filter(i=>i.provider===details.id&&i.user_id===store.user.id)||[];
+      return `<div><p>${h(details.label)}: ${identities.length?'연결됨':'연결 안 됨'}</p>${identities.map(i=>`<p class="account-email">${h(i.identity_data?.email||i.email||'이메일 정보 없음')}</p>`).join('')}${!identities.length&&store.authOptions.linking?button(`${h(details.label)} 계정 연결`,provider==='google'?'google-link':'oauth-link',`data-provider="${provider}"`,'google-button'):''}</div>`;
+    }).join('');
+    return panel('연결된 계정',`<p class="account-id">계정 ID: <code data-account-id>${h(store.user.id)}</code></p>${rows}<p class="muted">기존 기록을 계속 사용하려면 여기에서 계정을 연결하세요. 다른 이메일도 연결할 수 있으며, 이미 별도로 가입한 계정의 기록은 자동으로 합쳐지지 않습니다.</p>`);
+  }
   const identities=store.user.identities?.filter(i=>i.provider==='google')||[];
   if(store.privateGoogleOnly)return panel('Google 계정',`<p>개인 계정 전용</p><p class="account-id">계정 ID: <code data-account-id>${h(store.user.id)}</code></p>${identities.map(i=>`<p class="account-email">Google 이메일: ${h(i.identity_data?.email||i.email||'이메일 정보 없음')}</p>`).join('')}<p class="muted">지정된 Google 계정 하나로만 사용합니다.</p>`);
   if(store.googleOnly)return panel('Google 계정',`<p>Google로 가입·로그인</p><p class="account-id">계정 ID: <code data-account-id>${h(store.user.id)}</code></p>${identities.map(i=>`<p class="account-email">Google 이메일: ${h(i.identity_data?.email||i.email||'이메일 정보 없음')}</p>`).join('')}<p class="muted">현재 Google 계정의 기록만 표시합니다. 다른 계정으로 로그인하면 별도의 공간을 사용합니다.</p>`);
@@ -268,12 +279,12 @@ window.addEventListener('beforeunload',e=>{if(dirtyDiary()||(busy&&restorePrevie
 document.addEventListener('change',e=>{if(e.target.name==='selected-date'){if(canLeave())setDate(e.target.value||date);else e.target.value=date;}});
 
 document.addEventListener('click',async e=>{
-  const b=e.target.closest('[data-action="google-login"], [data-action="google-link"]');
+  const b=e.target.closest('[data-action="google-login"], [data-action="google-link"], [data-action="oauth-login"], [data-action="oauth-link"]');
   if(!b||busy||!canLeave())return;
-  const linking=b.dataset.action==='google-link';
+  const linking=['google-link','oauth-link'].includes(b.dataset.action),provider=b.dataset.provider||'google';
   if(linking&&store?.mode!=='cloud')return;
   busy=true;b.disabled=true;
-  try{if(!linking)rememberDevice(document.querySelector('#remember-device')?.checked===true);const cloud=linking?store:new CloudStore(config);location.assign(await cloud.startGoogle(location.href,{link:linking}));}
+  try{if(!linking)rememberDevice(document.querySelector('#remember-device')?.checked===true);const cloud=linking?store:new CloudStore(config);location.assign(await cloud.startOAuth(location.href,{provider,link:linking}));}
   catch(error){notify(oauthMessage(error),true);busy=false;b.disabled=false;}
 });
 window.addEventListener('pageshow',event=>{
@@ -288,10 +299,10 @@ document.addEventListener('submit',async e=>{const f=e.target;if(!['login-form',
     const cloud=new CloudStore(config);
     if(authCallback.oauth||(cloud.hasGoogleRequest()&&!params.has('access_token'))){
       try{
-        const result=await cloud.finishGoogle(params,location.href);
+        const result=await cloud.finishOAuth(params,location.href);
         if(!result.linked&&result.returnHash)history.replaceState(null,'',location.pathname+location.search+result.returnHash);if(result.linked)history.replaceState(null,'',location.pathname+location.search+'#settings');
         await start(cloud);
-        if(store)notify(result.linked?'Google 계정을 연결했습니다. 기존 기록을 계속 사용할 수 있습니다.':'Google로 로그인했습니다.');
+        if(store)notify(result.linked?`${providerDetails(result.provider).label} 계정을 연결했습니다. 기존 기록을 계속 사용할 수 있습니다.`:`${providerDetails(result.provider).label}로 로그인했습니다.`);
       }catch(error){
         const message=oauthMessage(error);
         try{if(await cloud.restore()){history.replaceState(null,'',location.pathname+location.search+'#settings');await start(cloud);notify(message,true);return;}}catch{}

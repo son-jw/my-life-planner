@@ -1,5 +1,6 @@
 import {TABLES,blankData,makeId,iso,addDays,validateConfig} from './core.js';
 import {appRedirect,oauthError} from './oauth.js';
+import {authOptions,providerDetails,validOAuthTarget} from './auth-providers.js';
 import {validateBackup,planRestore,parseBackup} from './backup.js';
 import {authStorage,refreshLock} from './session-storage.js';
 const demoKey='mlp.demo.v1';
@@ -22,7 +23,7 @@ export class DemoStore {
 }
 function assertTable(t){if(!TABLES.includes(t))throw Error('허용되지 않은 테이블입니다.');}
 export class CloudStore {
-  constructor(config,storage=authStorage(),fetcher=globalThis.fetch.bind(globalThis)){if(!validateConfig(config))throw Error('Supabase 설정을 확인하세요.');this.url=config.supabaseUrl.replace(/\/$/,'');this.key=config.supabaseKey;this.storage=storage;this.fetcher=fetcher;this.sessionKey='mlp.auth.v1.'+new URL(this.url).hostname;this.session=null;this.user=null;this.mode='cloud';this.refreshing=null;this.accountDeletionEnabled=config.accountDeletionEnabled===true;this.privateGoogleOnly=config.privateGoogleOnly===true;this.googleOnly=this.privateGoogleOnly||config.googleOnly!==false;}
+  constructor(config,storage=authStorage(),fetcher=globalThis.fetch.bind(globalThis)){if(!validateConfig(config))throw Error('Supabase 설정을 확인하세요.');this.url=config.supabaseUrl.replace(/\/$/,'');this.key=config.supabaseKey;this.storage=storage;this.fetcher=fetcher;this.sessionKey='mlp.auth.v1.'+new URL(this.url).hostname;this.session=null;this.user=null;this.mode='cloud';this.refreshing=null;this.accountDeletionEnabled=config.accountDeletionEnabled===true;this.privateGoogleOnly=config.privateGoogleOnly===true;this.googleOnly=this.privateGoogleOnly||config.googleOnly!==false;const auth=authOptions(config);this.providers=auth.providers;this.linkingEnabled=auth.linking;}
   async request(path,{method='GET',body,token,headers={}}={}){const res=await this.fetcher(this.url+path,{method,headers:{apikey:this.key,...(token?{Authorization:`Bearer ${token}`} : {}),...(body===undefined?{}:{'Content-Type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:'no-store'});const raw=await res.text();let data=null;try{data=raw?JSON.parse(raw):null;}catch{data=null;}if(!res.ok){const e=Error(data?.msg||data?.message||data?.error_description||`서버 요청 실패 (${res.status})`);e.status=res.status;e.code=data?.error_code||data?.code;throw e;}return data;}
   remember(s){if(!s?.access_token||!s?.refresh_token||!s?.user?.id)throw Error('유효하지 않은 로그인 응답입니다.');const {provider_token,provider_refresh_token,...session}=s;this.session={...session,expires_at:s.expires_at||Math.floor(Date.now()/1000)+Number(s.expires_in||3600)};this.user=s.user;this.storage.setItem(this.sessionKey,JSON.stringify(this.session));}
   clear(){this.session=null;this.user=null;this.storage.removeItem(this.sessionKey);this.cancelGoogle();}
@@ -33,8 +34,12 @@ export class CloudStore {
     const {createOAuthClient}=await import('./vendor/supabase-auth.js');
     return createOAuthClient({url:this.url,key:this.key,storage:this.storage,pkceKey:this.oauthKey+'.pkce',sdkKey:pending.sdkKey,session,fetcher:this.fetcher});
   }
-  async startGoogle(href,{link=false}={}){
-    if(link&&this.googleOnly)throw oauthError(this.privateGoogleOnly?'private_google_only':'google_only');
+  get authOptions(){return authOptions({authProviders:this.providers,accountLinkingEnabled:this.linkingEnabled,googleOnly:this.googleOnly,privateGoogleOnly:this.privateGoogleOnly});}
+  async startGoogle(href,options={}){return this.startOAuth(href,{...options,provider:'google'});}
+  async startOAuth(href,{provider='google',link=false}={}){
+    const auth=this.authOptions;
+    if(!auth.providers.includes(provider))throw oauthError('oauth_provider_disabled');
+    if(link&&!auth.linking)throw oauthError(this.privateGoogleOnly?'private_google_only':this.googleOnly?'google_only':'manual_linking_disabled');
     if(this.oauthStarting)throw oauthError('oauth_failed');
     this.oauthStarting=true;
     let client;
@@ -50,20 +55,21 @@ export class CloudStore {
       this.cancelGoogle();
       const pending={kind:link?'link':'login',returnHash:['#home','#diary','#calendar','#tasks','#goals','#habits','#review','#groups','#settings'].includes(new URL(href).hash)?new URL(href).hash:'#home',userId:link?this.user.id:null,redirectTo,startedAt:Date.now(),sdkKey:this.oauthKey+'.'+makeId()};
       client=await this.googleClient(pending,link?this.session:null);
-      const options={redirectTo,skipBrowserRedirect:true,queryParams:{prompt:'select_account'}};
-      const {data,error}=link?await client.linkIdentity({provider:'google',options}):await client.signInWithOAuth({provider:'google',options});
+      pending.provider=provider;
+      const options={redirectTo,skipBrowserRedirect:true,...(provider==='google'?{queryParams:{prompt:'select_account'}}:{})};
+      const id=providerDetails(provider).id;
+      const {data,error}=link?await client.linkIdentity({provider:id,options}):await client.signInWithOAuth({provider:id,options});
       if(error)throw oauthError(error.code||'oauth_failed');
       const target=new URL(data.url);
-      const supabase=target.origin===this.url&&target.pathname==='/auth/v1/authorize';
-      const google=target.origin==='https://accounts.google.com'&&/^\/o\/oauth2\/(v2\/)?auth$/.test(target.pathname);
-      if(target.username||target.password||(!supabase&&!google))throw oauthError('oauth_failed');
+      if(!validOAuthTarget(target,this.url,provider))throw oauthError('oauth_failed');
       this.storage.setItem(this.oauthKey+'.active',pending.sdkKey);
       this.storage.setItem(this.oauthKey,JSON.stringify({...pending,flowId:data.flowId||null}));
       return target.href;
     }catch(error){this.cancelGoogle();throw oauthError(error.code||'oauth_failed');}
     finally{if(client)await client.dispose();this.oauthStarting=false;}
   }
-  async finishGoogle(params,href){
+  async finishGoogle(params,href){return this.finishOAuth(params,href);}
+  async finishOAuth(params,href){
     let pending,client;
     try{pending=JSON.parse(this.storage.getItem(this.oauthKey));}catch{pending=null;}
     // Consume before awaiting: duplicate callbacks cannot exchange twice.
@@ -71,6 +77,9 @@ export class CloudStore {
     if(ownsRequest)this.storage.removeItem(this.oauthKey);
     try{
       if(!ownsRequest||!['login','link'].includes(pending.kind)||!Number.isFinite(pending.startedAt)||Date.now()-pending.startedAt>10*60*1000||Date.now()<pending.startedAt||pending.redirectTo!==appRedirect(href))throw oauthError('oauth_state_missing');
+      const provider=pending.provider??'google';
+      if(!this.authOptions.providers.includes(provider))throw oauthError('oauth_provider_disabled');
+      if(pending.kind==='link'&&!this.authOptions.linking)throw oauthError('manual_linking_disabled');
       let saved;
       try{saved=JSON.parse(this.storage.getItem(this.sessionKey));}catch{throw oauthError('oauth_user_mismatch');}
       if((saved?.user?.id||null)!==pending.userId)throw oauthError('oauth_user_mismatch');
@@ -83,12 +92,12 @@ export class CloudStore {
       if(!session?.access_token||!session?.refresh_token||!session?.user?.id)throw oauthError('oauth_failed');
       const user=await this.request('/auth/v1/user',{token:session.access_token});
       if(user.id!==session.user.id||(pending.kind==='link'&&user.id!==pending.userId)||user.is_anonymous||!user.email_confirmed_at)throw oauthError('oauth_user_mismatch');
-      if(!user.identities?.some(identity=>identity.provider==='google'&&identity.user_id===user.id))throw oauthError('oauth_identity_missing');
+      if(!user.identities?.some(identity=>identity.provider===providerDetails(provider).id&&identity.user_id===user.id))throw oauthError('oauth_identity_missing');
       // Do not overwrite a session changed while code exchange was in flight.
       const current=JSON.parse(this.storage.getItem(this.sessionKey));
       if((current?.user?.id||null)!==pending.userId||this.storage.getItem(this.oauthKey+'.active')!==pending.sdkKey)throw oauthError('oauth_user_mismatch');
       this.remember({...session,user});
-      return {linked:pending.kind==='link',user,returnHash:pending.returnHash||'#home'};
+      return {linked:pending.kind==='link',provider,user,returnHash:pending.returnHash||'#home'};
     }catch(error){throw oauthError(error.code||'oauth_failed');}
     finally{if(client)await client.dispose();if(ownsRequest&&this.storage.getItem(this.oauthKey+'.active')===pending.sdkKey)this.cancelGoogle();}
   }
