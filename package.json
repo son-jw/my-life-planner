@@ -15,7 +15,8 @@
     "test:backup": "node tests/backup_rls_test.mjs",
     "test:daily-backup": "node tests/daily_backup_rls_test.mjs",
     "test:push": "node tests/todo_push_rls_test.mjs",
-    "test:groups": "node tests/family_groups_rls_test.mjs"
+    "test:groups": "node tests/family_groups_rls_test.mjs",
+    "test:group-backup": "node tests/group_backup_rls_test.mjs"
   },
   "engines": {
     "node": ">=22"

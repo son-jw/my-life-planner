@@ -2,6 +2,8 @@
 
 ## 현재 아키텍처
 
+그룹 백업은 개인 백업과 별도 private JSONB 스냅샷/원본 다이제스트를 저장하고 전용 `group-backups` Edge에서 검증한 actor를 서버 전용 RPC로 전달합니다. 현재 그룹장만 전체 백업을 관리하며, 삭제 복구는 최신 tombstone 내용과 증가하는 버전을 보존합니다. 원본 파일도 현재 권한·서버 원본 다이제스트·미리보기 상태를 재검사합니다. [백업·보관·복원 경계](GROUP_BACKUPS.md).
+
 Dayweave 외관은 동기 head 스크립트 `appearance.js`와 의미 토큰 `themes.css`로 구성합니다. 디자인 테마(생산성/감성/고양이)와 컬러 모드(light/dark/system)를 분리하고 기존 data-theme는 해석된 컬러 모드로 유지합니다. 계정별 로컬 환경 설정만 추가하며 업무 store/그룹 권한과 결합하지 않습니다. [기존 설정 인계·PWA 식별 보존·검증](DAYWEAVE_REBRAND.md).
 
 공유 일정은 개인 `public.events`와 별도인 `mlp_private.family_events`에 저장합니다. `group-calendar.js` → CloudStore → 기존 그룹 Edge → 서비스 전용 `mlp_family_calendar` RPC에서 현재 활성 멤버와 작성자/그룹장 권한을 검사합니다. 버전 비교로 오래된 수정·삭제를 거절하며 회원 자격 변경과 같은 그룹 잠금을 사용합니다. [공유 캘린더 상세](GROUP_CALENDAR.md).

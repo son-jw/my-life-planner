@@ -48,6 +48,7 @@ export function mountGroupCalendar(store,gid,notify){
    state.day=payload.event_date;await load();state.key=crypto.randomUUID();clearEdit();notify('그룹에 공유 일정을 저장했습니다.');});
  },{signal:controller.signal});
  function refresh(){if(!alive()){instance.dispose();return;}if(document.visibilityState==='visible')void run(load);}
+ document.addEventListener('group-restored',e=>{if(e.detail?.gid===gid)refresh();},{signal:controller.signal});
  window.addEventListener('focus',refresh,{signal:controller.signal});document.addEventListener('visibilitychange',refresh,{signal:controller.signal});
  timer=setInterval(refresh,60000);draw();void run(load);
 }

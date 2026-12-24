@@ -16,8 +16,10 @@ if(!html.includes(`./assets/style.css?v=${assetVersion}`))throw Error('Mixed dep
 for(const path of ['src/appearance.js','assets/themes.css'])if(!html.includes(`./${path}?v=${assetVersion}`))throw Error('Mixed Dayweave appearance version');
 for(const path of ['src/appearance.js','src/offline.js','assets/themes.css','assets/icons/favicon.png','assets/icons/apple-touch-icon.png','assets/icons/icon-maskable-192.png','assets/icons/icon-maskable-512.png'])await access(new URL('../dist/'+path,import.meta.url));
 const manifest=JSON.parse(await readFile(new URL('../dist/manifest.webmanifest',import.meta.url),'utf8'));
+for(const i of manifest.icons){if(!i.src.startsWith('./assets/icons/dayweave-'))throw Error('Missing platform icon refresh URL');await access(new URL('../dist/'+i.src.slice(2),import.meta.url));}
+if(!html.includes('sizes="180x180" href="./assets/icons/dayweave-apple-touch-icon.png"'))throw Error('Missing iPhone Dayweave icon');
 if(manifest.name!=='Dayweave'||manifest.short_name!=='Dayweave'||manifest.id!=='./'||manifest.start_url!=='./'||manifest.scope!=='./')throw Error('Brand or existing installed PWA identity changed');
-for(const [file,imports] of [['app.js',['config.js','store.js','oauth.js','core.js','backup.js','pwa.js','session-storage.js','groups.js']],['store.js',['core.js','oauth.js','backup.js','session-storage.js','vendor/supabase-auth.js']],['groups.js',['core.js','group-calendar.js']],['group-calendar.js',['core.js']],['backup.js',['core.js']]]){
+for(const [file,imports] of [['app.js',['config.js','store.js','oauth.js','core.js','backup.js','pwa.js','session-storage.js','groups.js']],['store.js',['core.js','oauth.js','backup.js','session-storage.js','vendor/supabase-auth.js']],['groups.js',['core.js','group-calendar.js','group-backup.js']],['group-backup.js',['core.js']],['group-calendar.js',['core.js']],['backup.js',['core.js']]]){
   const source=await readFile(new URL('../dist/src/'+file,import.meta.url),'utf8');
   for(const path of imports)if(!source.includes(`./${path}?v=${assetVersion}`))throw Error('Mixed deployment module versions: '+file);
 }

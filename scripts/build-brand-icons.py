@@ -21,3 +21,7 @@ for size in [192,512]:
 square.resize((180,180),Image.Resampling.LANCZOS).save(out/'apple-touch-icon.png')
 square.resize((32,32),Image.Resampling.LANCZOS).save(out/'favicon.png')
 print(json.dumps({'source_size':original.size,'source_mode':original.mode,'source_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),'maskable_safe_area':'passed'},ensure_ascii=False))
+# Brand-specific URLs make platforms fetch the supplied image again. Keep the
+# original URLs for already installed service workers and notification payloads.
+for name in ['icon-192.png','icon-512.png','icon-maskable-192.png','icon-maskable-512.png','apple-touch-icon.png','favicon.png']:
+ (out/('dayweave-'+name)).write_bytes((out/name).read_bytes())

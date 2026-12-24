@@ -138,6 +138,10 @@ export class CloudStore {
     try{return await this.api('/functions/v1/family-groups',{method:'POST',body:{...fields,action:'calendar_'+action}});}
     catch(e){const error=Error(e.status===409?'다른 멤버가 일정을 변경하거나 삭제했습니다. 작성 중인 내용을 확인한 뒤 최신 내용을 불러와 주세요.':'공유 일정을 처리하지 못했습니다. 연결·그룹 가입 상태와 입력 내용을 확인해 주세요.');error.conflict=e.status===409;throw error;}
   }
+  async groupBackupRequest(action,fields={}){
+    try{return await this.api('/functions/v1/group-backups',{method:'POST',body:{...fields,action}});}
+    catch(e){const messages={403:'현재 그룹장만 이 그룹의 백업을 관리할 수 있습니다.',409:'공유 일정이 변경됐습니다. 복원 미리보기를 다시 확인해 주세요.',413:'그룹 백업은 20MB까지 처리할 수 있습니다.',422:'원본 그룹 백업과 일정 한도를 확인해 주세요. 수정된 파일이나 충돌이 있는 백업은 복원할 수 없습니다.',429:'백업 생성은 1분 간격, 하루 10회까지 가능합니다.'};const error=Error(messages[e.status]||'그룹 백업 요청을 완료하지 못했습니다. 연결을 확인하고 새로고침해 주세요.');error.denied=e.status===403;throw error;}
+  }
   async pushRequest(action,device_id,fields={}){
     try{return await this.api('/functions/v1/todo-push',{method:'POST',body:{action,device_id,...fields}});}
     catch{throw Error(action==='test'?'테스트 발송을 요청하지 못했습니다. 1분 후 다시 시도해 주세요.':'알림 상태를 확인하지 못했습니다. 연결과 로그인 상태를 확인한 뒤 다시 시도해 주세요.');}

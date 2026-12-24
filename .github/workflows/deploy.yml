@@ -29,6 +29,7 @@ jobs:
       - run: npm run test:daily-backup
       - run: npm run test:push
       - run: npm run test:groups
+      - run: npm run test:group-backup
       - run: npm run build
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}

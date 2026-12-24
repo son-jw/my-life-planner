@@ -40,5 +40,6 @@ test('Dayweave PNG assets have exact dimensions; installed PWA identity and inte
  const manifest=JSON.parse(await readFile('site/manifest.webmanifest','utf8'));assert.equal(manifest.name,'Dayweave');assert.equal(manifest.id,'./');assert.equal(manifest.start_url,'./');assert.equal(manifest.scope,'./');
  for(const i of manifest.icons){assert.ok(['any','maskable'].includes(i.purpose));const png=await readFile('site/'+i.src.replace('./',''));const n=Number(i.sizes.split('x')[0]);assert.equal(png.readUInt32BE(16),n);assert.equal(png.readUInt32BE(20),n);}
  for(const [name,size] of [['apple-touch-icon.png',180],['favicon.png',32]]){const png=await readFile('site/assets/icons/'+name);assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);}
+ for(const name of ['icon-192.png','icon-512.png','icon-maskable-192.png','icon-maskable-512.png','apple-touch-icon.png','favicon.png'])assert.deepEqual(await readFile('site/assets/icons/dayweave-'+name),await readFile('site/assets/icons/'+name),'platform icon must use the exact supplied Dayweave derivative');
  const app=await readFile('site/src/app.js','utf8');assert.ok(!app.includes('My Life Planner'));assert.match(await readFile('site/src/backup.js','utf8'),/my-life-planner\/v1/);
 });

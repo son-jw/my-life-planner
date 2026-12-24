@@ -20,6 +20,7 @@ def route_all(r):
   if req.method=='OPTIONS':respond(r,{})
   elif u.path=='/auth/v1/user':respond(r,{'id':user(who),'email':'fixture@example.test','email_confirmed_at':'2026-12-23'})
   elif u.path.endswith('/mlp_check_access'):respond(r,True)
+  elif u.path=='/functions/v1/group-backups':respond(r,{'backups':[]})
   elif u.path.startswith('/rest/v1/'):
    assert req.method=='GET','personal records must never be mutated'
    respond(r,[{'id':'private-event','title':'나만의 일정','event_date':today,'user_id':user(who)}] if u.path.endswith('/events') else [])

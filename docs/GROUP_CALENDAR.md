@@ -27,7 +27,7 @@
 
 스키마: `supabase/migrations/20261223084649_family_shared_calendar.sql`. 기존 그룹 Edge에 calendar_list/create/update/delete 작업을 추가했습니다. OAuth·Google 관리자 설정은 변경하지 않습니다. 운영에는 apply_migration 도구가 부여한 `20261223085429_family_shared_calendar` 이력으로 같은 SQL을 적용했습니다. 전체 db push나 기존 schema.sql 재실행은 하지 않습니다.
 
-삭제는 서버 내부 삭제 시각과 버전을 남겨 달력 조회에서 숨깁니다. **그룹 정보·공유 일정은 기존 개인 JSON/일일 자동 백업의 복원 대상에 포함되지 않습니다.** 그룹 백업·복원은 별도 후속 작업이며 삭제 복구 UI는 없습니다. 개인 기록 백업과 매일 오전 8시 개인 TODO 푸시는 계속 기존 범위를 처리합니다.
+삭제는 서버 내부 삭제 시각과 버전을 남겨 달력 조회에서 숨깁니다. 그룹 정보·공유 일정은 개인 JSON/일일 자동 백업에 합치지 않습니다. 별도 [그룹 공유 일정 백업·복원](GROUP_BACKUPS.md)을 제공합니다. 개인 기록 백업과 매일 오전 8시 개인 TODO 푸시는 계속 기존 범위를 처리합니다.
 
 ## 검증 범위
 

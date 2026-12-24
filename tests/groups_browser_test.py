@@ -21,6 +21,7 @@ def route_all(route):
   elif u.path=='/auth/v1/user':respond(route,{'id':uid,'email':'groups@example.test','email_confirmed_at':'2026-12-23T00:00:00Z'})
   elif u.path.startswith('/auth/v1/logout'):respond(route,{})
   elif u.path.endswith('/mlp_check_access'):respond(route,True)
+  elif u.path=='/functions/v1/group-backups':respond(route,{'backups':[]})
   elif u.path=='/functions/v1/family-groups':
    b=req.post_data_json;calls.append(b);a=b['action'];assert 'actor' not in b
    if state['fail']:respond(route,{},400);return
