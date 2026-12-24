@@ -4,9 +4,9 @@
 
 **[운영 앱 열기](https://son-jw.github.io/my-life-planner/)** · [사용 안내](docs/USER_GUIDE.md) · [보안 점검 결과](docs/SECURITY_REVIEW_2026-12-24.md)
 
-후속 [보안 보완 및 남은 항목](docs/SECURITY_HARDENING_2026-12-24.md): 백업/비밀정보 커밋 검사, 배포 산출물 검사, Actions 권한 축소·커밋 고정, Referrer 정책과 프레임 내 앱 실행 차단을 적용했습니다. 이메일 제공자 OFF 저장은 별도 승인 대기이며, Google 로그인·데이터 권한은 유지합니다.
+후속 [보안 보완 및 남은 항목](docs/SECURITY_HARDENING_2026-12-24.md): 백업/비밀정보 커밋 검사, 배포 산출물 검사, Actions 권한 축소·커밋 고정, Referrer 정책과 프레임 내 앱 실행 차단을 적용했습니다. 승인 후 운영 이메일 제공자를 OFF로 변경했고 Google 로그인·기존 계정·세션·데이터·푸시 구독 보존을 확인했습니다.
 
-현재 상태는 **2026-12-24, main `1d5b261`** 기준입니다. 과거 문서의 개인 1계정 제한·이메일 가입·미구현 표기는 해당 릴리스의 기록입니다. 현재 인증 정책은 [공개 Google 가입](docs/auth/07_PUBLIC_GOOGLE_SIGNUP.md)과 [공통 OAuth 기반](docs/auth/08_MULTI_PROVIDER_FOUNDATION.md)을 함께 따릅니다.
+현재 상태는 **2026-12-24 운영 확인** 기준이며 보안 코드 배포는 main `f119c99`에 포함됩니다. 과거 문서의 개인 1계정 제한·이메일 가입·미구현 표기는 해당 릴리스의 기록입니다. 현재 인증 정책은 [공개 Google 가입](docs/auth/07_PUBLIC_GOOGLE_SIGNUP.md)과 [공통 OAuth 기반](docs/auth/08_MULTI_PROVIDER_FOUNDATION.md)을 함께 따릅니다.
 
 ## 제공 기능
 
@@ -29,7 +29,7 @@
 - 서버는 허용 등록, 비익명·확인된 사용자, 활성 OAuth 제공자의 검증된 identity와 이메일 일치를 확인합니다. 클라이언트 플래그나 사용자 편집 metadata를 권한 근거로 삼지 않습니다.
 - 개인 `goals/tasks/events/diary_entries/habits/habit_logs`는 UUID 소유권 RLS로 분리합니다. 관리자에게도 타인의 개인 기록을 조회하는 예외는 없습니다.
 - 그룹에는 **공유 캘린더에 직접 등록한 일정만** 공유합니다. 개인 일기·목표·할 일은 자동 공유하지 않습니다. 전체 그룹 백업은 현재 그룹장만 관리합니다.
-- Supabase의 이메일 제공자 자체는 현재 켜져 있습니다. 앱의 Google 전용 화면과 서버 제공자 설정은 다릅니다. 이번 점검에서 기존 비밀번호 자격증명은 없었고 신규 가입 트리거는 활성 OAuth 제공자를 요구했습니다. [설정 위험과 점검 한계](docs/SECURITY_REVIEW_2026-12-24.md)를 참고하세요.
+- Supabase의 이메일 제공자는 **OFF**, Google 제공자와 신규 Google 가입은 **ON**입니다. 이메일 가입·비밀번호 로그인·이메일 OTP의 서버 거부와 실제 Google 로그인을 확인했습니다. 카카오·네이버는 계속 비활성이며 [설정 검증과 남은 제약](docs/SECURITY_HARDENING_2026-12-24.md)을 참고하세요.
 
 ### 백업과 복원
 
