@@ -17,7 +17,10 @@
     "test:push": "node tests/todo_push_rls_test.mjs",
     "test:groups": "node tests/family_groups_rls_test.mjs",
     "test:group-backup": "node tests/group_backup_rls_test.mjs",
-    "test:auth-providers": "node tests/auth_providers_rls_test.mjs"
+    "test:auth-providers": "node tests/auth_providers_rls_test.mjs",
+    "security:check": "node scripts/security-check.js",
+    "security:staged": "node scripts/security-check.js --staged",
+    "security:dist": "node scripts/security-check.js --dist"
   },
   "engines": {
     "node": ">=22"

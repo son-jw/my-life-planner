@@ -4,6 +4,8 @@
 
 **[운영 앱 열기](https://son-jw.github.io/my-life-planner/)** · [사용 안내](docs/USER_GUIDE.md) · [보안 점검 결과](docs/SECURITY_REVIEW_2026-12-24.md)
 
+후속 [보안 보완 및 남은 항목](docs/SECURITY_HARDENING_2026-12-24.md): 백업/비밀정보 커밋 검사, 배포 산출물 검사, Actions 권한 축소·커밋 고정, Referrer 정책과 프레임 내 앱 실행 차단을 적용했습니다. 이메일 제공자 OFF 저장은 별도 승인 대기이며, Google 로그인·데이터 권한은 유지합니다.
+
 현재 상태는 **2026-12-24, main `1d5b261`** 기준입니다. 과거 문서의 개인 1계정 제한·이메일 가입·미구현 표기는 해당 릴리스의 기록입니다. 현재 인증 정책은 [공개 Google 가입](docs/auth/07_PUBLIC_GOOGLE_SIGNUP.md)과 [공통 OAuth 기반](docs/auth/08_MULTI_PROVIDER_FOUNDATION.md)을 함께 따릅니다.
 
 ## 제공 기능
@@ -55,12 +57,15 @@ Node.js **22 이상**과 npm이 필요합니다. 저장소를 복제하거나 ZI
 ```powershell
 npm ci
 npm test
+npm run security:check
 npm start
 ```
 
 `http://127.0.0.1:8080`에서 **체험 모드 시작**을 선택합니다. 포트 충돌 시 `$env:PORT='8765'` 설정 후 `npm start`로 실행합니다. `start.cmd`도 사용할 수 있습니다. ES modules 때문에 HTML 파일을 `file://`로 직접 여는 방식은 지원하지 않습니다.
 
 체험 데이터는 localStorage에 저장되며 Supabase와 분리됩니다. 실제 개인정보를 넣지 마세요. 자동 클라우드 이전은 없으며 JSON 가져오기는 파일 내용을 현재 계정에 복사합니다.
+
+개발용 커밋 전 검사는 `git config --local core.hooksPath .githooks`로 설치합니다. 기존에 다른 hooksPath가 있다면 덮어쓰지 말고 해당 훅에 `npm run security:staged`를 통합하세요. CI는 훅 설치 여부와 관계없이 소스와 빌드 산출물을 검사합니다. 패턴 기반 검사이므로 모든 비밀정보를 탐지한다는 보장은 없으며, 개인 백업은 저장소 밖에 보관해야 합니다.
 
 ### Supabase 연결
 

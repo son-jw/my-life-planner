@@ -11,6 +11,7 @@ const server=http.createServer(async(req,res)=>{
  try{
   const pathname=decodeURIComponent(new URL(req.url,'http://local').pathname);
   if(!pathname.startsWith('/my-life-planner/'))throw Error('outside Pages');
+  if(pathname==='/my-life-planner/frame-host.html'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Frame security fixture</title>');return;}
   const file=resolve(dist,pathname.slice('/my-life-planner/'.length)||'index.html');
   if(!file.startsWith(dist+sep))throw Error('outside dist');
   res.setHeader('Content-Type',({'.js':'text/javascript','.html':'text/html','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'})[extname(file)]||'application/octet-stream');
@@ -27,7 +28,7 @@ const session=account=>({user:account,access_token:'fixture-access',refresh_toke
 const records={goals:[{id:'goal',user_id:'original',title:'보존할 목표',progress_mode:'manual',progress:0}],
  tasks:[{id:'task',user_id:'original',title:'보존할 TODO',priority:'A',priority_order:1,status:'open'}],
  events:[],diary_entries:[{id:'diary',user_id:'original',entry_date:'2026-12-24',title:'보존할 일기',body:'본문',mood:'calm'}],habits:[],habit_logs:[]};
-const before=structuredClone(records),state={providers:['google'],linking:false,user:user(),collision:false};
+const before=structuredClone(records),state={providers:['google'],linking:false,user:user(),collision:false};let authRequests=0;
 try{
  browser=await chromium.launch({headless:true,...(process.env.MLP_CHROMIUM?{executablePath:process.env.MLP_CHROMIUM}:{})});
  const context=await browser.newContext({viewport:{width:412,height:915},serviceWorkers:'block'});
@@ -39,6 +40,7 @@ try{
   }
   if(['accounts.google.com','kauth.kakao.com','nid.naver.com'].includes(u.hostname)&&request.isNavigationRequest())return route.fulfill({contentType:'text/html',body:'<h1>Mock consent</h1>'});
   if(u.origin!==cloud){unexpected.push(u.hostname);return route.abort();}
+  authRequests++;
   if(u.pathname.endsWith('/identities/authorize')){
    if(state.collision)return route.fulfill({status:422,contentType:'application/json',body:JSON.stringify({error_code:'identity_already_exists',message:'private-upstream-error'})});
    const provider=u.searchParams.get('provider'),target=provider==='kakao'?'https://kauth.kakao.com/oauth/authorize':provider==='custom:naver'?'https://nid.naver.com/oauth2/authorize':'https://accounts.google.com/o/oauth2/v2/auth';
@@ -55,6 +57,17 @@ try{
   unexpected.push(u.pathname);return route.abort();
  });
  const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.text().includes('never-persist')||m.text().includes('private-upstream'))errors.push('upstream secret leaked');});
+ // Even with an existing same-origin session, an embedded app cannot restore
+ // Auth or fetch private records. Top-level PWA/normal browser use is unchanged.
+ const embedded=await context.newPage(),frameErrors=[];
+ embedded.on('pageerror',e=>frameErrors.push(String(e)));
+ await embedded.goto(base);await embedded.evaluate(({key,value})=>sessionStorage.setItem(key,JSON.stringify(value)),{key:sessionKey,value:session(state.user)});
+ await embedded.goto(base+'frame-host.html');
+ const requestsBeforeFrame=authRequests;
+ await embedded.setContent(`<iframe src="${base}"></iframe>`);
+ await expect(embedded.frameLocator('iframe').getByText('Dayweave는 브라우저에서 직접 열어 주세요.',{exact:true})).toBeVisible();
+ await expect(embedded.frameLocator('iframe').locator('button,input,form')).toHaveCount(0);
+ assert.equal(authRequests,requestsBeforeFrame);assert.ok(frameErrors.some(e=>e.includes('Embedded Dayweave execution blocked')));await embedded.close();
  await page.goto(base);await expect(page.getByRole('button',{name:'Google로 계속하기',exact:true})).toBeVisible();
  await expect(page.locator('[data-action="oauth-login"]')).toHaveCount(0);
  // Existing installed-session key remains valid with default Google-only config.

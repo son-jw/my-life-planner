@@ -6,6 +6,11 @@ __pycache__/
 playwright-report/
 *.local
 my-life-planner-*.json
+dayweave-*.json
+/private-backups/
+/backups/
+*.pem
+*.key
 
 # Local Supabase account settings (keep the example in Git)
 /supabase/allow-owner.sql
