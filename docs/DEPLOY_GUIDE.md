@@ -1,4 +1,6 @@
-# My Life Planner · 설치 및 배포 가이드
+# Dayweave · 설치 및 배포 가이드
+
+> 2026-12-24 현재 설치·배포 순서는 [README](../README.md#배포와-서버-준비)와 [OAuth 공통 기반](auth/08_MULTI_PROVIDER_FOUNDATION.md)을 우선합니다. 신규 프로젝트는 아래 초기 단계 이후에도 `supabase/migrations/`를 마지막 `20261224020000_oauth_provider_foundation.sql`까지 적용해야 합니다. 기존 운영에는 이미 적용했으며 로컬/운영 버전 차이를 확인하지 않은 전체 db push는 금지합니다. 현재 CI는 SQL 테스트 9종을 실행하며 `AUTH_PROVIDERS=google`, `ACCOUNT_LINKING_ENABLED=false`도 고정합니다. 일반 설정의 서버 백업 관리 카드는 숨겨져 있습니다. [현재 보안 점검](SECURITY_REVIEW_2026-12-24.md).
 
 2026-12-23 현재 정책은 **누구나 Google로 자동 가입·로그인**하는 방식입니다. 기존 관리자 계정/데이터는 보존합니다. Google 관리자 설정은 반복하지 않으며 [공개 가입 전환 기록](auth/07_PUBLIC_GOOGLE_SIGNUP.md)을 우선합니다. 사용자별 RLS와 DB의 검증된 Google identity 조건을 유지합니다.
 

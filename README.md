@@ -1,16 +1,56 @@
-# Dayweave · 데이위브 — v0.1.0
+# Dayweave · 데이위브
 
-Dayweave는 기존 My Life Planner의 리브랜딩입니다. **Better days, together.** [브랜드·테마 구현 및 검증](docs/DAYWEAVE_REBRAND.md)을 참고하세요. 저장소·배포 경로·기존 데이터 계약은 유지합니다.
+**Better days, together.** 개인의 하루와 소중한 사람들의 일정을 함께 기록하는 플래너입니다. 기존 My Life Planner에서 이름과 외관을 변경했으며 저장소·배포 경로·기존 데이터와 백업 형식은 유지합니다. 패키지 버전은 `0.1.0`입니다.
 
-현재 정책은 **누구나 Google로 계속하기를 눌러 자동 가입·로그인**하는 방식입니다. 기존 관리자 계정과 데이터는 보존하며 각 사용자는 자기 기록만 읽고 수정·삭제할 수 있습니다. 이메일/비밀번호 가입과 추가 identity 연결은 운영 화면에서 제공하지 않습니다. [현재 적용·검증 상태](docs/auth/07_PUBLIC_GOOGLE_SIGNUP.md)를 따릅니다.
+**[운영 앱 열기](https://son-jw.github.io/my-life-planner/)** · [사용 안내](docs/USER_GUIDE.md) · [보안 점검 결과](docs/SECURITY_REVIEW_2026-12-24.md)
 
-프랭클린 플래너 방식의 개인용 성장 다이어리. 2027년부터 기록하되 연도 제한 없이 사용합니다.
+현재 상태는 **2026-12-24, main `1d5b261`** 기준입니다. 과거 문서의 개인 1계정 제한·이메일 가입·미구현 표기는 해당 릴리스의 기록입니다. 현재 인증 정책은 [공개 Google 가입](docs/auth/07_PUBLIC_GOOGLE_SIGNUP.md)과 [공통 OAuth 기반](docs/auth/08_MULTI_PROVIDER_FOUNDATION.md)을 함께 따릅니다.
 
-## 1. 즉시 체험 (Windows 11)
+## 제공 기능
 
-1. ZIP을 풀고 `my-life-planner` 폴더를 VS Code에서 엽니다.
-2. Node.js 22 이상이 설치되어 있는지 확인합니다: `node -v`.
-3. 터미널에서 다음 명령을 실행합니다. 고정된 SDK·빌드·테스트 의존성을 설치합니다.
+| 영역 | 기능과 범위 |
+| --- | --- |
+| 계정 | 누구나 Google로 자동 가입·로그인, PKCE 복귀, 세션 갱신·복원·로그아웃, 개인 기기 로그인 유지 선택 |
+| 홈 | 오늘 할 일, 올해 목표 진행률, 다음 일정 D-Day, 기분·습관 |
+| 일기 | 날짜별 제목·본문·감사·내일 다짐, 12종 기분, 수정·삭제 |
+| 캘린더 | 연·월·주·일 조회, 개인 일정 작성·수정·삭제, 날짜별 일기·할 일 연결 |
+| 할 일·목표 | ABC 우선순위·순서, 마감일·완료 필터, 목표 연결, 수동/연결 과제 기반 진행률 |
+| 습관·회고 | 습관 활성/중지·주간 실천·취소, 월별 완료율·일기/습관 횟수·감정 통계 |
+| 그룹 | 가족·친구 그룹, 1회용 초대, 멤버 관리, 공유 일정과 작성자/그룹장 권한 |
+| 백업 | 개인 JSON 내보내기·미리보기·원자적 병합 복원, 매일 개인 서버 백업, 그룹장 전용 일정 백업·복원 |
+| PWA·푸시 | Android/iPhone 홈 화면용 아이콘, 설치 manifest·서비스 워커, 한국시간 오전 8시 개인 TODO 알림 |
+| 외관 | 생산성(`productivity`)·감성(`cozy`)·고양이(`cat`) 테마, 라이트·다크·시스템 모드, 계정별 로컬 저장 |
+
+### 인증과 데이터 보호
+
+- 운영 화면은 **Google 로그인만** 제공합니다. 이메일/비밀번호 가입·로그인, 카카오·네이버, 추가 계정 연결은 화면에서 비활성입니다. 카카오·네이버 공통 코드가 있어도 운영 이용은 별도 제공자 검증·활성화가 필요합니다.
+- 서버는 허용 등록, 비익명·확인된 사용자, 활성 OAuth 제공자의 검증된 identity와 이메일 일치를 확인합니다. 클라이언트 플래그나 사용자 편집 metadata를 권한 근거로 삼지 않습니다.
+- 개인 `goals/tasks/events/diary_entries/habits/habit_logs`는 UUID 소유권 RLS로 분리합니다. 관리자에게도 타인의 개인 기록을 조회하는 예외는 없습니다.
+- 그룹에는 **공유 캘린더에 직접 등록한 일정만** 공유합니다. 개인 일기·목표·할 일은 자동 공유하지 않습니다. 전체 그룹 백업은 현재 그룹장만 관리합니다.
+- Supabase의 이메일 제공자 자체는 현재 켜져 있습니다. 앱의 Google 전용 화면과 서버 제공자 설정은 다릅니다. 이번 점검에서 기존 비밀번호 자격증명은 없었고 신규 가입 트리거는 활성 OAuth 제공자를 요구했습니다. [설정 위험과 점검 한계](docs/SECURITY_REVIEW_2026-12-24.md)를 참고하세요.
+
+### 백업과 복원
+
+- **개인 수동 백업:** 설정에서 JSON 내보내기/가져오기. 기존 `my-life-planner/v1`, 최대 10MB·10,000개 기록입니다. 현재 계정에 없는 기록만 한 트랜잭션으로 추가하고 기존 내용은 유지합니다. 전체 교체·시점 되돌리기·Auth 계정 복원은 제공하지 않습니다.
+- **개인 서버 백업:** 매일 한국시간 03:00 실행, 실패 시 03:15/30/45 재시도, 최근 성공 파일 7개 보관. 본인 전용 비공개 Storage/RLS를 사용합니다. **일반 설정 화면의 서버 백업 관리 카드는 숨겨져 있습니다.** 예약·보관·본인 접근 권한은 유지하며 운영 점검은 관리 연결에서 수행합니다.
+- **그룹 백업:** 별도 `dayweave/group-calendar-v1` 형식입니다. 그룹장이 수동 생성·다운로드·미리보기·복원하며 매일 03:15 자동 실행(03:20/25 재시도), 최근 스냅샷 7개 보관. 활성 일정의 최신 내용은 유지하고 삭제 일정 복구·충돌 검사를 수행합니다. 개인 복원과 동작이 다릅니다.
+- JSON에는 개인 기록 또는 공유 일정·작성자 식별자가 포함됩니다. GitHub에 올리지 말고 안전한 별도 위치에 보관하세요. 같은 프로젝트의 서버 백업은 프로젝트 전체 유실에 대비한 외부 사본을 대신하지 않습니다.
+
+[개인 복원](docs/BACKUP_RESTORE.md) · [자동 백업 운영](docs/AUTOMATIC_BACKUPS.md) · [그룹 백업](docs/GROUP_BACKUPS.md)
+
+### 설치와 알림
+
+운영 주소를 브라우저에서 열어 홈 화면에 추가할 수 있습니다. 기존 PWA의 `id/scope/start_url=./`와 Pages 하위 경로는 유지합니다. iPhone용 자산 제공과 실제 iOS 설치·푸시 검증은 구분합니다.
+
+설정에서 알림 권한에 동의하고 **이 기기 알림 켜기**를 선택합니다. 한국시간 08시, 오늘까지 마감된 미완료 개인 TODO가 있을 때 발송합니다. TODO별 미리보기는 기본 OFF이며 ON 항목의 제목·메모 일부는 잠금 화면에 표시될 수 있습니다. 테스트는 기기별 하루 5회·최소 1분 간격입니다. 만료된 구독은 명시적 재연결 시 새로 구독합니다.
+
+실제 Android 수신과 서버 표시 응답을 확인했습니다. OS 절전·권한·네트워크·서버 중단에 따라 정각 도착은 보장되지 않습니다. 서비스 워커는 공개 오프라인 안내 자원만 캐시하며 개인 기록·인증·백업 응답은 캐시하지 않습니다. **오프라인 기록 편집·동기화는 제공하지 않습니다.**
+
+[PWA·푸시 안내](docs/PWA_PUSH_GUIDE.md) · [TODO 미리보기](docs/TODO_PREVIEW_RELEASE.md) · [브랜드·테마·PWA 계약](docs/DAYWEAVE_REBRAND.md)
+
+## 로컬 실행
+
+Node.js **22 이상**과 npm이 필요합니다. 저장소를 복제하거나 ZIP을 푼 프로젝트 루트에서 실행합니다.
 
 ```powershell
 npm ci
@@ -18,58 +58,94 @@ npm test
 npm start
 ```
 
-4. 브라우저에서 `http://127.0.0.1:8080` 을 열고 **체험 모드 시작**을 선택합니다. 포트가 사용 중이면 PowerShell에서 `$env:PORT='8765'; npm start` 로 실행합니다.
-5. 체험 데이터는 localStorage에 저장됩니다. 실제 개인정보는 입력하지 마세요. 체험 모드는 Supabase와 완전히 분리되며 자동 이전되지 않습니다.
+`http://127.0.0.1:8080`에서 **체험 모드 시작**을 선택합니다. 포트 충돌 시 `$env:PORT='8765'` 설정 후 `npm start`로 실행합니다. `start.cmd`도 사용할 수 있습니다. ES modules 때문에 HTML 파일을 `file://`로 직접 여는 방식은 지원하지 않습니다.
 
-`start.cmd`를 더블클릭해도 됩니다. HTML 파일을 직접 더블클릭하는 file:// 실행 방식은 ES modules 때문에 지원하지 않습니다.
+체험 데이터는 localStorage에 저장되며 Supabase와 분리됩니다. 실제 개인정보를 넣지 마세요. 자동 클라우드 이전은 없으며 JSON 가져오기는 파일 내용을 현재 계정에 복사합니다.
 
-## 2. 실제 Supabase 계정으로 사용
+### Supabase 연결
 
-- Supabase 프로젝트 생성 → SQL Editor에서 `supabase/schema.sql` 실행(새 프로젝트, PostgreSQL 15+). 이미 생성한 테이블에는 재실행하지 않습니다.
-- 신규 프로젝트는 `supabase/migrations/`를 시간순으로 적용하고 마지막 `public_google_signup` 정책까지 적용합니다. 기존 운영 프로젝트는 이미 적용된 이력을 확인하고 누락된 새 마이그레이션만 적용합니다. 이전 개인 정책이나 이메일 가입 정책을 마지막에 다시 실행하지 않습니다.
-- Authentication에서 Google Provider와 신규 가입을 허용하고 익명 로그인은 끕니다. 현재 프로젝트의 Google 관리자 설정은 반복하지 않습니다. 다른 Google Cloud 프로젝트를 새로 연결할 때는 [Google 로그인 가이드](docs/GOOGLE_LOGIN_GUIDE.md)를 참고합니다.
-- Google 인증을 마치면 Auth가 계정을 만들고 검증된 Google identity를 확인한 DB 트리거가 자동 등록합니다. 별도 이메일 가입이나 수동 허용 목록 등록은 필요하지 않습니다. 기존 관리자도 다른 사람의 기록을 읽는 우회 권한은 없습니다.
-- 로컬에서는 `site/src/config.example.js`를 `site/src/config.js`로 복사하고 프로젝트 URL과 **publishable key**를 입력합니다. 실제 설정 파일은 Git에서 제외됩니다. GitHub Pages는 Actions의 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` 변수를 사용합니다. `service_role` 또는 `sb_secret_` 키를 절대 넣지 마세요.
-- 더 자세한 배포 절차는 [배포 가이드](docs/DEPLOY_GUIDE.md)를 참고하세요.
+`site/src/config.example.js`를 `site/src/config.js`로 복사하고 프로젝트 URL과 **publishable key**만 입력합니다. 로컬 설정 파일은 Git에서 제외됩니다. `.env.example`은 설명용이며 자동으로 로드되지 않습니다.
 
-## 3. 기능 범위
-
-가족·친구 그룹 생성·1회용 초대·수락·멤버 관리와 [그룹 공유 캘린더](docs/GROUP_CALENDAR.md), [그룹장 전용 자동 백업·복원](docs/GROUP_BACKUPS.md)을 제공합니다. 개인 기록은 본인만 볼 수 있으며 그룹 캘린더에 직접 등록한 일정만 공유합니다. 채팅은 후속 단계입니다. [그룹 사용법](docs/FAMILY_GROUPS.md)을 참고하세요.
-
-| 제공 기능 (v0.1) | 상세 |
-|---|---|
-| 계정 | Google 자동 가입·로그인(PKCE), 검증된 Google identity 자동 등록, 사용자별 데이터 분리, 세션 갱신·복원 및 로그아웃 |
-| 홈 | 오늘 할 일, 올해 목표 평균, 다음 일정 D-Day, 기분, 습관 |
-| 일기 | 날짜별 제목/본문/감사/내일 다짐, 12종 감정 스티커, 수정·삭제 |
-| 캘린더 | 연/월/주/일 조회, 일정 CRUD, 날짜별 일기 및 할 일 연결 |
-| 투두 | ABC 및 순서, 마감일, 목표 연결, 완료/미완료 필터, 수정·삭제 |
-| 성장 목표 | 목표 분류, 기간, 수동 또는 연결 과제 기반 진행률 |
-| 습관 | 활성/중지, 시작일, 주간 실천, 기록 취소 |
-| 회고 | 월별 할 일 완료율, 일기/습관 횟수, 감정 통계 |
-| 설정 | 생산성·감성·고양이 테마와 라이트·다크·시스템 모드, 계정별 로컬 저장, 수동 JSON 백업·병합 복원, 체험 초기화. 서버 자동 백업은 백그라운드 유지 |
-
-**홈 화면 앱·푸시:** 설치용 manifest/아이콘·서비스 워커·안전한 오프라인 안내와 한국시간 08시 개인 TODO 푸시를 구현했습니다. 설정에서 기기별 수신 동의/해제·테스트·발송 및 표시 응답을 확인합니다. 개인 기기 로그인 유지도 선택할 수 있습니다. 실제 휴대폰 수신과 서버/모의 테스트 범위는 [PWA·푸시 안내](docs/PWA_PUSH_GUIDE.md)에 구분합니다. 오프라인 편집/동기화는 제공하지 않습니다.
-
-**후속 버전:** 그룹 초대·공유 일정·채팅, 커리어/학력/자격, 가계부/예산/자산/저축, 여행, 사진 갤러리, 사용자 정의 게시판, 이력서/자기소개서 및 AI, 계층형 목표/프로젝트, 자동 반복/이월, 자유 스티커 배치, 주·연간 회고 작성, 외부 백업·시점 복원, 오프라인 동기화. 모든 기능을 개발한 완성판이 아닙니다.
-
-## 4. 구조
-
-```text
-my-life-planner/
-  site/                  정적 사이트 (그대로 배포 가능)
-    index.html
-    src/                 app.js 화면/이벤트, core.js 계산, store.js 저장, config.js 설정
-    assets/              CSS와 자체 제작 SVG 고양이 12종
-  supabase/              스키마, 허용 사용자 설정, RLS 확인 SQL
-  scripts/               로컬 HTTP 서버 / 배포 빌드
-  tests/                 Node 테스트, 선택적 Playwright 브라우저 테스트
-  docs/                  배포, 사용, 설계, 검증, 확장 계획
-  .github/workflows/     GitHub Pages 자동 빌드 및 배포
+```js
+export const config = Object.freeze({
+  supabaseUrl: 'https://YOUR_PROJECT.supabase.co',
+  supabaseKey: 'sb_publishable_YOUR_KEY',
+  accountDeletionEnabled: false,
+  googleOnly: true,
+  privateGoogleOnly: false,
+  authProviders: ['google'],
+  accountLinkingEnabled: false
+});
 ```
 
-## 5. 주의사항 / 설계 변경
+브라우저 설정은 공개됩니다. **`service_role`, `sb_secret_`, OAuth Client Secret, VAPID 개인키를 넣지 마세요.** 세션은 기본 sessionStorage, 로그인 유지에 동의한 개인 기기는 localStorage를 사용합니다. 공용 기기에서는 로그인 유지를 선택하지 말고 사용 후 로그아웃하세요.
 
-- 승인된 MVP 범위에 집중했습니다. **ES modules + CSS + Supabase REST/Auth**를 사용하며 Google OAuth용 공식 Auth SDK는 로컬 번들로 배포합니다. 빌드에는 `npm ci`가 필요합니다. 추후 프레임워크 전환은 화면과 데이터 접근 모듈 경계를 유지한 채 진행합니다.
-- Google 자동 가입·로그인·세션 갱신, 운영 DB RLS/실제 두 계정의 데이터 분리와 Pages 배포를 검증했습니다. 각 기능의 모의/운영 검증 범위는 [검증 보고서](docs/TEST_REPORT.md)를 확인하세요.
-- GitHub Pages의 웹 UI/소스는 공개될 수 있습니다. 개인 데이터는 절대 GitHub에 커밋하지 않습니다. RLS 및 허용 계정 검증 전 실제 개인정보를 입력하지 마세요.
-- 무료 요금제의 사용량 제한 및 프로젝트 일시 중지 정책은 변경될 수 있습니다. 정기적으로 백업을 보관하세요. 설정에서 v1 JSON을 검증·미리보기 후 현재 계정에 없는 기록만 병합 복원할 수 있습니다. 매일 서버 자동 백업은 최근 7개를 보관하며 설정에서 상태·다운로드·복원을 제공합니다. 덮어쓰기는 제공하지 않습니다. [사용 방법](docs/USER_GUIDE.md#json-백업과-복원)을 참고하세요.
+## 배포와 서버 준비
+
+기존 운영 프로젝트에는 초기화 SQL이나 과거 정책을 다시 실행하지 마세요. 새 프로젝트를 구성할 때만 다음 순서를 따릅니다.
+
+1. PostgreSQL 15 이상에서 `supabase/schema.sql`을 한 번 적용하고 `supabase/migrations/`를 이름순으로 **현재 마지막 `20261224020000_oauth_provider_foundation.sql`까지** 적용합니다. pg_cron/pg_net 등 선행 조건은 기능별 운영 문서를 확인합니다.
+2. Google OAuth·신규 가입을 설정하고 익명 로그인은 끕니다. Google 콘솔 callback은 Supabase가 표시하는 `/auth/v1/callback`, 앱 복귀 주소는 앱 루트입니다. 로컬 인증 시 실제 로컬 주소도 Supabase의 허용 Redirect URLs에 등록합니다.
+3. 자동 백업·푸시·그룹에는 별도 Edge Functions와 서버 endpoint/스케줄 설정이 필요합니다. **Pages 빌드는 SQL과 Edge를 배포하지 않습니다.** 기존 운영 버전은 `todo-push v3`, `family-groups v2`, `daily-backup v1`, `group-backups v1`입니다.
+4. 사용자 사이의 개인·그룹·백업 접근 경계와 미인증 차단을 검증한 후 실제 기록을 입력합니다. 카카오·네이버·계정 연결·회원 탈퇴는 별도 검증 및 활성화 대상입니다.
+
+**운영 마이그레이션 버전은 로컬 파일 시각과 다릅니다.** 예: 운영 `20261224062650_oauth_provider_foundation` ↔ 로컬 `20261224020000_oauth_provider_foundation.sql`. 이름·내용·적용 상태를 대조하고 누락분만 적용하세요. 이력 정리 없이 전체 `supabase db push`를 실행하면 중복 적용할 수 있습니다.
+
+GitHub Pages는 `.github/workflows/deploy.yml`에서 Node 22로 테스트·빌드 후 `dist/`만 배포합니다. `main` push와 수동 실행은 배포를 유발하며 PR은 빌드만 수행합니다. Actions Repository **Variables**의 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`가 필요합니다. Secrets나 Environment에만 넣은 값은 현재 build 작업에서 읽지 못합니다.
+
+현재 workflow는 아래 OAuth 플래그를 고정하며 회원 탈퇴 변수는 미설정/false로 유지합니다. `GOOGLE_ONLY`는 비밀번호 진입 차단 호환 플래그이고 OAuth 버튼은 `AUTH_PROVIDERS`가 결정합니다.
+
+```text
+AUTH_PROVIDERS=google
+ACCOUNT_LINKING_ENABLED=false
+GOOGLE_ONLY=true
+PRIVATE_GOOGLE_ONLY=false
+ACCOUNT_DELETION_ENABLED=false
+```
+
+`npm run build`는 shell 환경 변수 또는 로컬 `config.js`를 사용하고 설정이 없으면 체험용 예제를 만듭니다. 두 공개 환경 변수 중 하나만 지정하면 실패합니다. `npm run verify:build`는 유효한 공개 Supabase 설정을 요구합니다.
+
+[설치·배포 상세](docs/DEPLOY_GUIDE.md) · [Google 콘솔 안내](docs/GOOGLE_LOGIN_GUIDE.md) · [OAuth 확장·이력 대응](docs/auth/08_MULTI_PROVIDER_FOUNDATION.md)
+
+## 검증
+
+```powershell
+npm test
+npm run test:rls
+npm run test:owner
+npm run test:google-signup
+npm run test:backup
+npm run test:daily-backup
+npm run test:push
+npm run test:groups
+npm run test:group-backup
+npm run test:auth-providers
+npm run build
+npm run verify:build
+```
+
+Node 단위 테스트는 현재 89개입니다. SQL 9개 실행 항목은 **임시 PGlite PostgreSQL과 Auth/Storage/네트워크 모의 환경**을 사용하며 운영 DB를 수정하지 않습니다. `test:owner`는 과거 개인 정책의 회귀 검사이고 현재 운영 정책은 공개 Google 가입입니다. 성공 결과만으로 실제 Google 동의·로그인이나 알림 전달을 증명하지 않습니다.
+
+브라우저 스크립트는 `tests/*browser_test.py`와 `tests/auth_providers_browser_test.mjs`입니다. Python/Playwright 또는 JS Playwright와 Chromium이 별도로 필요합니다. JS 테스트는 빌드된 `dist/`를 사용하며 `MLP_PLAYWRIGHT_MODULE`·`MLP_CHROMIUM`으로 설치 경로를 지정할 수 있습니다. 실제 렌더링·PKCE SDK를 사용해도 외부 인증 응답은 모의입니다.
+
+이전 운영 릴리스의 실제 Google 로그인·개인/백업·그룹 검증 기록과 이번 읽기 전용 점검은 문서에서 구분합니다. 최신 배포의 새 Google 계정 동의·로그인 완료는 대행하지 않았습니다. Android 재등록 후 테스트 알림은 2026-12-24 06:37 UTC 발송·표시 응답을 확인했으며 추가 발송은 하지 않았습니다. iOS 실기기 및 정규 08시의 지속 수신은 별도 확인 대상입니다.
+
+[기능별 검증 기록](docs/TEST_REPORT.md) · [이번 점검·한계](docs/SECURITY_REVIEW_2026-12-24.md) · [기존 CI·Pages 성공](https://github.com/son-jw/my-life-planner/actions/runs/51528286440)
+
+## 구조와 제약
+
+```text
+site/                   정적 HTML/CSS/ES modules, 아이콘·테마·PWA
+  src/                  화면, 순수 계산, 저장소, OAuth, 개인/그룹 백업
+supabase/               기본 스키마, 마이그레이션, Edge Functions, 검증 SQL
+scripts/                로컬 서버, Auth SDK 번들, dist 빌드·검증
+tests/                  Node, 임시 PostgreSQL, 브라우저 회귀
+docs/                   사용자·배포·설계·릴리스·보안 기록
+.github/workflows/      CI 및 Pages 배포
+```
+
+공식 Supabase Auth SDK는 고정 버전으로 로컬 번들링합니다. 브라우저 → Auth/PostgREST/RLS 경계와 서버 역할 전용 Edge/RPC 경계를 유지합니다. [구조·확장 설계](docs/ARCHITECTURE.md)를 참고하세요.
+
+현재 미제공 기능은 채팅, 사진 업로드, 가계부·자산, 커리어·이력서·AI, 계층형 목표/프로젝트, 자동 반복·이월, 자유 스티커 배치, 주·연간 회고 작성, 계정 간 데이터 병합·연결 해제, 외부 자동 백업·시점 복원, 오프라인 동기화입니다. 대량 데이터 전체 로딩 성능과 개인 기록의 다중 기기 동시 편집 충돌 처리도 추가 과제입니다.
+
+프로젝트 중지·할당량·장애 동안 예약 백업과 알림은 멈출 수 있습니다. 장기 보존·상시 가동을 보장하지 않으며 중요한 JSON 사본은 외부에도 보관하세요. RLS·CSP·입력 검증과 이번 점검은 전문 침투 테스트나 모든 경로의 안전성 보장을 대신하지 않습니다.

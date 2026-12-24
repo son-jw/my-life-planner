@@ -97,6 +97,6 @@ node tests/auth_providers_browser_test.mjs
 
 후속 수정은 사용자가 **이 기기 알림 켜기**를 누를 때 서버 상태가 `expired`라면 같은 VAPID 키여도 브라우저의 이전 구독을 해제하고 새로 구독하도록 한다. 정상 구독은 유지하며, 이전 구독 해제 실패 시 등록을 중단하고 새 등록 실패 시 새 구독을 정리한다. 이 동작의 로컬 테스트 3개를 추가했다.
 
-사용자 확인 순서: 앱 업데이트 적용 → Google 로그인과 기존 기록 확인 → 설정에서 **이 기기 알림 켜기** → **테스트 알림 보내기**. 그 뒤 서버의 발송 접수와 해당 작업 이후의 기기 표시 응답을 함께 확인한다. 기기 재등록 전까지 실제 푸시 수신 검증은 미완료다.
+위 재등록 안내 이후 사용자가 기기를 재등록하고 수신을 확인했다. 2026-12-24 06:37:31 UTC 발송·06:37:37 UTC 표시 응답, 작업 `displayed`와 기기 `enabled=true`를 후속 읽기 전용 점검에서도 확인했다. 만료 구독 재연결 보완 main `1d5b261`의 [CI·Pages 배포](https://github.com/son-jw/my-life-planner/actions/runs/51528286440)도 완료했다. 이번 문서·보안 점검에서는 테스트 알림을 추가 발송하지 않았다. 정규 08시 지속 수신·iOS 실기기·새 Google 계정 동의 완료까지 검증한 결과는 아니다. [보안 점검과 현재 설정](../SECURITY_REVIEW_2026-12-24.md).
 
 참고: [Supabase identity linking](https://supabase.com/docs/guides/auth/auth-identity-linking), [Kakao](https://supabase.com/docs/guides/auth/social-sign-in/auth-kakao), [Custom OAuth/OIDC](https://supabase.com/docs/guides/auth/custom-oauth-providers), [네이버 개발 가이드](https://developers.naver.com/docs/login/devguide/devguide.md).
