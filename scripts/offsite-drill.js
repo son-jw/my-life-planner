@@ -107,6 +107,10 @@ export async function restoreDrill(directory,clusterDirectory,{validate,inspect,
     if(await catalog(restored)!==manifest.catalog)throw new BackupError('restored_permissions_mismatch');
    }
    if(validate)await validate(restored,manifest);
+   const {verifyRestoredAccess}=await import('./offsite-access-check.js');
+   const access=await verifyRestoredAccess(restored);
+   if(JSON.stringify(await inventory(restored,SCHEMAS))!==JSON.stringify(manifest.tables)||await catalog(restored)!==manifest.catalog)throw new BackupError('restore_check_changed_data');
+   onReport({restoreAccess:'verified',...access});
   }finally{await restored.end();}
   return {tables:manifest.tables.length,objects:manifest.objects.length};
  }finally{await db.end().catch(()=>{});await cluster.stop();}
