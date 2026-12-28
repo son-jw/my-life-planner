@@ -4,7 +4,7 @@
 
 2026-12-28. 기존 개인 JSON/일일 Storage 백업과 그룹 백업은 유지합니다. 별도 실행기가 읽기 전용 DB 스냅샷과 Storage 파일을 모아 **restic 암호화 저장소**에 보관합니다. 사용자 앱에는 관리자 자격증명이나 전체 백업 다운로드 기능을 추가하지 않습니다.
 
-**B2 및 GitHub Secrets/region 준비가 완료되어 최초 실제 검증을 진행하며, 외부 예약 실행은 비활성입니다.** 로컬 합성 DB 복구 검증과 실제 운영 데이터의 외부 복구 완료는 서로 다른 상태입니다. 운영 DB 변경이나 기존 백업 삭제는 이 작업에 필요하지 않습니다. 실제 실행 상태는 [운영 반영 기록](EXTERNAL_BACKUP_RELEASE.md)을 따릅니다.
+**최초 B2 실제 백업·다운로드·복호화·파일 무결성 검증을 완료했고, 외부 예약 실행은 비활성입니다.** 실제 운영 DB63개 테이블 덤프·Storage12개 파일을 검증했습니다. 로컬 합성 DB 복구 검증과 실제 운영 데이터의 새 Supabase 복구 완료는 서로 다른 상태입니다. 실제 전체 복원은 아직입니다. [운영 반영 기록](EXTERNAL_BACKUP_RELEASE.md).
 
 ## 보관 범위
 
@@ -92,20 +92,21 @@ npm run backup:offsite:drill
 
 ## 검증 기록
 
-검증은 로컬 합성 데이터, 현재 운영 읽기 전용 보존 점검, 실제 외부 저장소 검증으로 구분합니다. 실제 외부 저장소와 호환 Supabase 환경에 대한 복구는 아직 대기 상태입니다.
+검증은 로컬 합성 데이터, 현재 운영 읽기 전용 보존 점검, 실제 외부 저장소 검증으로 구분합니다. 세 가지를 확인했으며, 실제 백업의 새 Supabase 전체 복원은 별도 검증 환경을 준비한 뒤 진행합니다.
 
 | 실행한 검사 | 결과 |
 |---|---|
-| `npm test` | Secret API key 전환 후 109/109 통과 |
+| `npm test` | Secret API key 전환/실패 분류 보완 후 110/110 통과 |
 | 기존 SQL/RLS 테스트 | 10종 통과: 가입·개인/그룹 격리·개인/그룹 백업·푸시·운영 점검 |
 | 실제 PostgreSQL17.12 + restic0.20.0 합성 복구 | 13개 복구 검사 통과, 30개 테이블의 행/권한 지문 일치, UUID·개인/그룹 권한·Storage 파일 바이트 복구, 손상/암호 오류/누락 거부, 실제 신규 권한 부여 감지 |
 | 운영 공개 설정으로 build/verify·소스/배포 보안 검사 | 통과; Google만 활성, 추가 연결/회원탈퇴 OFF 유지 |
 | 운영 읽기 전용 전후 지문 | Auth/identity·개인/그룹 데이터·백업·기기/푸시 키·cron·RLS 변경 없음 |
-| 실제 외부 업로드/복호화·새 Supabase 전체 복구 | 미실행: 외부 저장소와 자격증명, 별도 복구 대상 미준비 |
+| 실제 B2 업로드/다운로드·복호화·SHA-256 검사 | 성공: 운영 DB63개 테이블 덤프·Storage12개 파일 |
+| 새 Supabase 전체 복구 | 미실행: 별도 호환 복구 대상 필요 |
 
 - 단위: 연결 대상/TLS 제한, Storage 경로·누락·크기 검사, 손상된 백업/경로 탈출 차단, 암호화 저장소 설정 검사.
 - 통합: 로컬 PostgreSQL17의 실제 custom dump/restore와 실제 restic 암호화/check/restore. Storage는 합성 HTTP fixture. 원본 데이터/권한 지문 불변·복구 후 Auth UUID/개인/그룹 권한·파일 바이트·이전 백업 유지 검사.
 - 기존 앱: `npm test`, DB 권한 테스트10종, 운영 공개 설정 빌드/산출물·보안 검사. 사용자 UI·서비스 워커·운영 마이그레이션·Edge 코드는 변경하지 않습니다.
-- 남은 실제 검증: 외부 저장소 개설/Secrets 등록 → 최초 외부 backup/verify → 별도 호환 Supabase에서 DB·Storage·Google·푸시까지 복구 연습. 운영 계정으로 재로그인하거나 앱 업데이트할 필요는 현재 없습니다.
+- 남은 실제 검증: 별도 호환 Supabase에서 DB·Storage·Google·푸시까지 전체 복구 연습 → 외부 예약 활성화/실행 확인. 최초 외부 backup/verify는 완료했습니다. 운영 계정으로 재로그인하거나 앱 업데이트할 필요는 현재 없습니다.
 
 근거: [Supabase 백업의 Storage 제외 및 Free tier 외부 사본 권고](https://supabase.com/docs/guides/platform/backups), [restic 저장소·암호 보관](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html), [PostgreSQL 공식 설치](https://www.postgresql.org/download/).

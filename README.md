@@ -41,7 +41,7 @@
 
 [개인 복원](docs/BACKUP_RESTORE.md) · [자동 백업 운영](docs/AUTOMATIC_BACKUPS.md) · [그룹 백업](docs/GROUP_BACKUPS.md)
 
-외부 암호화 백업 실행기와 격리 복구 검증도 준비했습니다. DB/Auth·그룹 권한·Storage 파일을 별도 restic 저장소에 보관하는 **관리자 전용 운영 도구**이며 기존 앱 백업과 분리됩니다. B2와 GitHub Environment 설정을 준비해 최초 실제 검증을 진행하며 외부 예약은 비활성입니다. [운영 반영 기록](docs/EXTERNAL_BACKUP_RELEASE.md) · [준비 항목·실행·복구 범위](docs/EXTERNAL_BACKUP_RECOVERY.md).
+외부 암호화 백업 실행기와 격리 복구 검증도 준비했습니다. DB/Auth·그룹 권한·Storage 파일을 별도 restic 저장소에 보관하는 **관리자 전용 운영 도구**이며 기존 앱 백업과 분리됩니다. B2에서 최초 실제 운영 백업·다운로드·복호화·파일 무결성 검증을 완료했고 외부 예약은 비활성입니다. 새 Supabase에 전체 복원하는 검증은 아직입니다. [운영 반영 기록](docs/EXTERNAL_BACKUP_RELEASE.md) · [준비 항목·실행·복구 범위](docs/EXTERNAL_BACKUP_RECOVERY.md).
 
 선택 저장소는 **Backblaze B2**입니다. 매일 암호화 백업/구조 검사와 매월 1일 최신 사본 다운로드 검증으로 외부 전송을 줄입니다. 무료 사용량은 계정 전체 기준이며 무조건 무료를 보장하지 않습니다. [가입·버킷·Secrets 준비](docs/BACKBLAZE_B2_SETUP.md).
 

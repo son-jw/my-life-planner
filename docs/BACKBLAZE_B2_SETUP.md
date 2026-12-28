@@ -1,6 +1,6 @@
 # Backblaze B2: 결제정보 없이 시작하기
 
-이 프로젝트의 선택 저장소는 **Backblaze B2 Cloud Storage**입니다. PC용 Personal Backup 구독과 다릅니다. 기존 개인·그룹 백업, 운영 DB, Google 로그인·푸시 설정을 바꾸지 않습니다. 사용자 등록 이후 GitHub API로 필수 Secret 이름 7개·region 설정을 확인했습니다(값은 조회하지 않음). 최초 수동 백업 검증을 진행하며 예약은 OFF로 유지합니다. 실제 실행 결과는 [운영 반영 기록](EXTERNAL_BACKUP_RELEASE.md)에 기록합니다.
+이 프로젝트의 선택 저장소는 **Backblaze B2 Cloud Storage**입니다. PC용 Personal Backup 구독과 다릅니다. 기존 개인·그룹 백업, 운영 DB, Google 로그인·푸시 설정을 바꾸지 않습니다. 필수 Secret 이름 7개·region 설정을 확인하고 최초 실제 암호화 백업·다운로드 검증을 완료했습니다. 운영 계정·데이터·백업·푸시·권한 지문도 동일합니다. 외부 자동 예약은 OFF로 유지하며 전체 재해 복구 연습은 아직입니다. [운영 반영 기록](EXTERNAL_BACKUP_RELEASE.md).
 
 ## 무료 범위와 검증 주기
 
@@ -45,10 +45,10 @@ main 반영 후 수동 `init` 한 번 → 수동 `backup` + **full_verification 
 
 로컬은 `OFFSITE_FULL_VERIFY=auto`(기본)/`true`/`false`로 백업의 다운로드 검증을 선택할 수 있습니다. `false`도 매일 구조 검사는 유지합니다. 수동 `verify`/`drill` 명령은 명시적인 전체 최신 snapshot 다운로드 요청입니다.
 
-검증 범위와 재해 복구 제한은 [전체 백업/복구 안내](EXTERNAL_BACKUP_RECOVERY.md)를 참고하세요. B2 실계정 검증은 Secrets 등록 전에는 실행하지 않았습니다.
+검증 범위와 재해 복구 제한은 [전체 백업/복구 안내](EXTERNAL_BACKUP_RECOVERY.md)를 참고하세요. B2 실계정에서 운영 DB63개 테이블 덤프·Storage12개 파일의 암호화 저장과 다운로드/복호화/파일 무결성 검증을 완료했습니다. 실제 전체 DB 복원과는 구분합니다.
 
 키 전환은 외부 백업 도구에 한정합니다. 기존 Edge Functions의 legacy 환경 변수 사용은 별도 이관 대상이며, 이 작업만으로 프로젝트 전체의 legacy 제거가 끝난 것은 아닙니다. 기존 키를 OFF로 바꾸면 운영 기능에 영향을 줄 수 있습니다.
 
-Secret key 전환 후 단위/회귀 109개와 build/verify·보안 검사 통과. 합성 HTTP에서 apikey-only 전송·잘못된 키/Authorization 부재를 검증했고, 실제 PostgreSQL17/restic의 30개 테이블·13개 복구 검사도 통과했습니다. 실제 Supabase의 새 키 인증과 B2 실전송 검증은 키 등록 이후에 실행해야 합니다. 키는 채팅으로 받지 않으며 GitHub Environment Secret에만 등록합니다. [공식 새 키 이관 안내](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys).
+실패 분류 보완 후 단위/회귀110개와 build/verify·보안 검사 통과. 합성 HTTP에서 apikey-only 전송·잘못된 키/Authorization 부재를 검증했고, 실제 PostgreSQL17/restic의 30개 테이블·13개 복구 검사도 통과했습니다. 실제 Supabase의 새 Secret key 인증과 B2 전송도 최초 실행에서 확인했습니다. 키는 채팅으로 받지 않으며 GitHub Environment Secret에만 등록합니다. [공식 새 키 이관 안내](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys).
 
 공식 근거: [요금](https://www.backblaze.com/cloud-storage/pricing), [비공개 버킷](https://www.backblaze.com/docs/cloud-storage-create-and-manage-buckets), [표준 앱 키](https://www.backblaze.com/docs/cloud-storage-application-keys), [사용량 한도와 경고](https://www.backblaze.com/docs/cloud-storage-data-caps-and-alerts).

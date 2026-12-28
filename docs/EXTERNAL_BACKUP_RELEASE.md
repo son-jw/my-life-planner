@@ -14,6 +14,9 @@
 - main 구현 `f11ee4a`, Linux 임시 DB 소켓 보완 `8749090`, 비밀정보 없는 실패 분류 `142a8d1` 반영.
 - [main 전체 회귀/배포](https://github.com/son-jw/my-life-planner/actions/runs/52248339168): 성공. 단위/회귀110개, 기존 SQL/RLS10종, build/verify, 소스/배포 보안 검사 통과.
 - Linux 합성 복구: 실제 PostgreSQL17/restic, 30개 테이블·13개 검사 통과.
-- [실제 초기화 시도](https://github.com/son-jw/my-life-planner/actions/runs/52248394305): `s3_endpoint_invalid`, `repository_init` 단계에서 중단. 저장 주소 형식 확인 필요. RESTIC_REPOSITORY 값은 읽거나 로그로 출력하지 않았으며, B2 Endpoint와 버킷 이름만 확인 요청.
-- **실제 운영 DB 백업·업로드·다운로드 검증은 미실행**. 초기화 성공 전에는 backup을 호출하지 않음. 예약 OFF 유지.
+- 초기 시도는 `s3_endpoint_invalid`로 중단됐으며, 사용자에게 Endpoint와 버킷 이름만 확인했습니다. 확인된 주소로 RESTIC_REPOSITORY를 libsodium sealed box로 암호화 갱신했습니다. 다른 인증키는 읽거나 변경하지 않았고 region 일치도 확인했습니다.
+- [암호화 저장소 초기화](https://github.com/son-jw/my-life-planner/actions/runs/52249582458): 성공. 이미 초기화한 저장소이므로 init을 다시 실행하지 않습니다.
+- [최초 실제 백업·다운로드 검증](https://github.com/son-jw/my-life-planner/actions/runs/52249722158): **성공**. `external_copy_saved`, `latest_snapshot_download_verified`. 운영 DB **63개 테이블**의 custom dump와 Storage **12개 파일**을 암호화 저장 후 다운로드·복호화·SHA-256 검사했습니다. 전체 snapshot ID는 비공개 저장소 및 workflow 성공 로그에서 확인합니다.
+- `databaseRestore:not_run`: 실제 운영 백업을 새 Supabase DB/Auth/Storage에 복원한 것은 아닙니다. 별도 호환 검증 환경에서 권한/로그인/푸시까지 확인하는 다음 단계가 남았습니다.
+- 외부 자동 예약은 **OFF** 유지. 실제 검증 직후에도 GitHub API에서 비활성을 확인했습니다. 기존 개인/그룹 백업 예약은 유지합니다.
 - 작업 전후 운영 읽기 전용 지문 비교: Auth/identity·개인/그룹 데이터·개인/그룹 백업·푸시 키/구독·cron·RLS 변경 없음.
