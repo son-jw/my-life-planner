@@ -263,11 +263,21 @@ async function main(){
    const verification=await verifyUploadedSnapshot(snapshot,join(work.path,'verified'),options,manifest.id,fullVerificationDue(process.env.OFFSITE_FULL_VERIFY||'auto'));
    console.log(JSON.stringify({status:'external_copy_saved',verification,snapshot,tables:manifest.tables.length,objects:manifest.objects.length,databaseRestore:'not_run'}));
   }else{
+   stage('snapshot_download');
    const directory=join(work.path,'restored');
    const manifest=await restoreFiles(process.env.OFFSITE_SNAPSHOT_ID,directory,options);
    if(action==='drill'){
+    let expectedCatalog;
+    if(process.env.OFFSITE_DATABASE_URL){
+     stage('readonly_catalog_reference');
+     const config=connection(process.env.OFFSITE_DATABASE_URL,{projectRef:process.env.OFFSITE_PROJECT_REF});
+     if(process.env.OFFSITE_CA_FILE){config.caFile=process.env.OFFSITE_CA_FILE;config.ssl.ca=await readFile(config.caFile,'utf8');}
+     const reference=new Client(config);await reference.connect();
+     try{await reference.query('begin read only');if(await catalog(reference)===manifest.catalog)expectedCatalog=await catalog(reference,true);await reference.query('rollback');}finally{await reference.end();}
+    }
+    stage('isolated_database_restore');
     const {restoreDrill}=await import('./offsite-drill.js');
-    await restoreDrill(directory,join(work.path,'cluster'));
+    await restoreDrill(directory,join(work.path,'cluster'),{expectedCatalog,onReport:r=>console.log(JSON.stringify(r))});
    }
    console.log(JSON.stringify({status:action==='drill'?'isolated_database_restore_verified':'files_verified',tables:manifest.tables.length,objects:manifest.objects.length}));
   }

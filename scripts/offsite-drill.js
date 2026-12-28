@@ -26,7 +26,7 @@ export async function temporaryPostgres(directory){
  return {config:{host:'127.0.0.1',port,user:'postgres',password,database:'postgres',ssl:false,connectionTimeoutMillis:30000},
   async stop(){await command(pgCtl,['-D',data,'-w','-t','60','-m','immediate','stop'],{timeout:70000});const {unlink}=await import('node:fs/promises');await unlink(running);}};
 }
-export async function restoreDrill(directory,clusterDirectory,{validate,inspect}={}){
+export async function restoreDrill(directory,clusterDirectory,{validate,inspect,expectedCatalog,onReport=()=>{}}={}){
  const manifest=await verifyFiles(directory);
  const cluster=await temporaryPostgres(clusterDirectory);
  const db=new Client(cluster.config);
@@ -54,7 +54,19 @@ export async function restoreDrill(directory,clusterDirectory,{validate,inspect}
    const actual=await inventory(restored,SCHEMAS);
    if(JSON.stringify(actual)!==JSON.stringify(manifest.tables))throw new BackupError('restored_database_mismatch');
    if(inspect)await inspect(restored);
-   if(await catalog(restored)!==manifest.catalog)throw new BackupError('restored_permissions_mismatch');
+   if(await catalog(restored)!==manifest.catalog){
+    if(expectedCatalog){
+     const actualCatalog=await catalog(restored,true),differences=[];
+     for(const section of Object.keys(expectedCatalog)){
+      const expected=expectedCatalog[section],actual=actualCatalog[section];
+      for(let i=0;i<Math.max(expected.length,actual.length);i++){
+       if(JSON.stringify(expected[i])!==JSON.stringify(actual[i]))differences.push({section,row:i,fields:!expected[i]||!actual[i]?['row_presence']:Object.keys(expected[i]).filter(k=>JSON.stringify(expected[i][k])!==JSON.stringify(actual[i][k]))});
+      }
+     }
+     onReport({restoreComparison:'mismatch',differences});
+    }
+    throw new BackupError('restored_permissions_mismatch');
+   }
    if(validate)await validate(restored,manifest);
   }finally{await restored.end();}
   return {tables:manifest.tables.length,objects:manifest.objects.length};
