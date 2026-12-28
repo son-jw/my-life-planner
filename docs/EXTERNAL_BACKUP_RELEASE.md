@@ -9,4 +9,11 @@
 - 성공의 범위: `external_copy_saved` + `latest_snapshot_download_verified`는 DB 덤프/Storage 파일의 암호화 저장·실제 복호화·SHA-256 확인. **새 Supabase에서의 전체 DB/Auth/Storage 복구, 실제 Google 로그인·푸시 재연결 검증과는 다름.** 후자는 별도 호환 검증 환경이 필요하며 미실행.
 - 오류 발생 시: 기존 사본을 삭제하거나 TLS/권한을 우회하지 않음. 정제된 실패 코드와 단계만 기록하고 원인을 해결한 뒤 재시도.
 
-실행 상태: 최초 배포/수동 실행 진행 중.
+## 현재 확인 결과
+
+- main 구현 `f11ee4a`, Linux 임시 DB 소켓 보완 `8749090`, 비밀정보 없는 실패 분류 `142a8d1` 반영.
+- [main 전체 회귀/배포](https://github.com/son-jw/my-life-planner/actions/runs/52248339168): 성공. 단위/회귀110개, 기존 SQL/RLS10종, build/verify, 소스/배포 보안 검사 통과.
+- Linux 합성 복구: 실제 PostgreSQL17/restic, 30개 테이블·13개 검사 통과.
+- [실제 초기화 시도](https://github.com/son-jw/my-life-planner/actions/runs/52248394305): `s3_endpoint_invalid`, `repository_init` 단계에서 중단. 저장 주소 형식 확인 필요. RESTIC_REPOSITORY 값은 읽거나 로그로 출력하지 않았으며, B2 Endpoint와 버킷 이름만 확인 요청.
+- **실제 운영 DB 백업·업로드·다운로드 검증은 미실행**. 초기화 성공 전에는 backup을 호출하지 않음. 예약 OFF 유지.
+- 작업 전후 운영 읽기 전용 지문 비교: Auth/identity·개인/그룹 데이터·개인/그룹 백업·푸시 키/구독·cron·RLS 변경 없음.
