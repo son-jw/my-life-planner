@@ -1,6 +1,6 @@
 // Destructive restore is deliberately limited to a NEW localhost-only cluster.
 // There is no --database-url target and no production recovery shortcut.
-import {randomBytes} from 'node:crypto';
+import {randomBytes,createHash} from 'node:crypto';
 import {createServer} from 'node:net';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -8,6 +8,39 @@ import {Client} from 'pg';
 import {BackupError,command,pgEnvironment,inventory,catalog,verifyFiles,SCHEMAS} from './offsite-backup.js';
 
 const qi=s=>'"'+s.replaceAll('"','""')+'"';
+const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+async function restoreRecordedAcls(db,expected){
+ const actual=await catalog(db,true),changes=[];
+ for(const section of Object.keys(expected)){
+  if(actual[section].length!==expected[section].length)throw new BackupError('restore_catalog_shape_mismatch');
+  for(let i=0;i<expected[section].length;i++){
+   const a=actual[section][i],e=expected[section][i];
+   if(JSON.stringify(a)===JSON.stringify(e))continue;
+   if(!['schemas','relations','functions'].includes(section)||JSON.stringify({...a,acl:null})!==JSON.stringify({...e,acl:null}))throw new BackupError('restore_non_acl_difference');
+   const object=section==='schemas'?`SCHEMA ${qi(e.nspname)}`:section==='relations'?`${e.relkind==='S'?'SEQUENCE':'TABLE'} ${qi(e.nspname)}.${qi(e.relname)}`:`${e.definition.startsWith('CREATE OR REPLACE PROCEDURE')?'PROCEDURE':'FUNCTION'} ${qi(e.nspname)}.${qi(e.proname)}(${e.args})`;
+   changes.push({a,e,object});
+  }
+ }
+ await db.query('begin');
+ try{
+  for(const {a,e,object} of changes){
+   const roles=new Set([...(a.acl||[]),...(e.acl||[])].map(x=>x[1]));
+   for(const role of roles)await db.query(`revoke all privileges on ${object} from ${role==='PUBLIC'?'PUBLIC':qi(role)} cascade`);
+   // Replay original grantor and grant options. Object owners grant first, so
+   // dependent grant chains have their authority before they are replayed.
+   const entries=[...(e.acl||[])].sort((x,y)=>Number(y[0]===e.owner)-Number(x[0]===e.owner)||Number(y[3])-Number(x[3]));
+   for(const [grantor,grantee,privilege,option] of entries){
+    if(!/^[A-Z ]+$/.test(privilege))throw new BackupError('invalid_recorded_privilege');
+    await db.query(`set local role ${qi(grantor)}`);
+    await db.query(`grant ${privilege} on ${object} to ${grantee==='PUBLIC'?'PUBLIC':qi(grantee)}${option?' with grant option':''}`);
+    await db.query('reset role');
+   }
+  }
+  if(await catalog(db)!==hash(expected))throw new BackupError('restored_acl_replay_mismatch');
+  await db.query('commit');
+ }catch(e){await db.query('rollback');throw e;}
+ return changes.length;
+}
 async function freePort(){const server=createServer();await new Promise((ok,no)=>{server.once('error',no);server.listen(0,'127.0.0.1',ok);});const port=server.address().port;await new Promise(ok=>server.close(ok));return port;}
 export async function temporaryPostgres(directory){
  // Non-recursive mkdir refuses any pre-existing database or directory.
@@ -28,6 +61,7 @@ export async function temporaryPostgres(directory){
 }
 export async function restoreDrill(directory,clusterDirectory,{validate,inspect,expectedCatalog,onReport=()=>{}}={}){
  const manifest=await verifyFiles(directory);
+ if(expectedCatalog&&hash(expectedCatalog)!==manifest.catalog)throw new BackupError('untrusted_catalog_reference');
  const cluster=await temporaryPostgres(clusterDirectory);
  const db=new Client(cluster.config);
  try{
@@ -64,8 +98,10 @@ export async function restoreDrill(directory,clusterDirectory,{validate,inspect,
       }
      }
      onReport({restoreComparison:'mismatch',differences});
+     const count=await restoreRecordedAcls(restored,expectedCatalog);
+     onReport({restoreComparison:'recorded_acls_replayed',objects:count});
     }
-    throw new BackupError('restored_permissions_mismatch');
+    if(await catalog(restored)!==manifest.catalog)throw new BackupError('restored_permissions_mismatch');
    }
    if(validate)await validate(restored,manifest);
   }finally{await restored.end();}

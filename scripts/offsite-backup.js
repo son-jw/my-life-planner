@@ -147,7 +147,7 @@ export async function exportSnapshot({config,base,key,directory,pgDump='pg_dump'
   const manifest={format:FORMAT,id:randomUUID(),createdAt:new Date().toISOString(),source:base,schemas:SCHEMAS,
    serverVersion:(await db.query('show server_version')).rows[0].server_version,
    publicSchemaOwner:(await db.query("select pg_get_userbyid(nspowner) owner from pg_namespace where nspname='public'")).rows[0].owner,
-   tables:await inventory(db),catalog:await catalog(db),
+   tables:await inventory(db),catalog:await catalog(db),securityCatalog:await catalog(db,true),
    roles:(await db.query("select rolname,rolbypassrls,rolinherit from pg_roles where rolname !~ '^pg_' and rolname<>'postgres' order by rolname")).rows,
    memberships:(await db.query("select pg_get_userbyid(roleid) role,pg_get_userbyid(member) member,admin_option from pg_auth_members where pg_get_userbyid(member)<>'postgres' and pg_get_userbyid(member) !~ '^pg_' order by 1,2")).rows,
    extensions:(await db.query('select e.extname,e.extversion,n.nspname as schema from pg_extension e join pg_namespace n on n.oid=e.extnamespace order by extname')).rows,
@@ -267,8 +267,8 @@ async function main(){
    const directory=join(work.path,'restored');
    const manifest=await restoreFiles(process.env.OFFSITE_SNAPSHOT_ID,directory,options);
    if(action==='drill'){
-    let expectedCatalog;
-    if(process.env.OFFSITE_DATABASE_URL){
+    let expectedCatalog=manifest.securityCatalog;
+    if(!expectedCatalog&&process.env.OFFSITE_DATABASE_URL){
      stage('readonly_catalog_reference');
      const config=connection(process.env.OFFSITE_DATABASE_URL,{projectRef:process.env.OFFSITE_PROJECT_REF});
      if(process.env.OFFSITE_CA_FILE){config.caFile=process.env.OFFSITE_CA_FILE;config.ssl.ca=await readFile(config.caFile,'utf8');}
