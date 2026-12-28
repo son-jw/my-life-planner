@@ -4,7 +4,7 @@
 
 2026-12-28. 기존 개인 JSON/일일 Storage 백업과 그룹 백업은 유지합니다. 별도 실행기가 읽기 전용 DB 스냅샷과 Storage 파일을 모아 **restic 암호화 저장소**에 보관합니다. 사용자 앱에는 관리자 자격증명이나 전체 백업 다운로드 기능을 추가하지 않습니다.
 
-**최초 B2 실제 백업·다운로드·복호화·파일 무결성 검증을 완료했고, 외부 예약 실행은 비활성입니다.** 실제 운영 DB63개 테이블 덤프·Storage12개 파일을 검증했습니다. 로컬 합성 DB 복구 검증과 실제 운영 데이터의 새 Supabase 복구 완료는 서로 다른 상태입니다. 실제 전체 복원은 아직입니다. [운영 반영 기록](EXTERNAL_BACKUP_RELEASE.md).
+**실제 B2 백업·다운로드·복호화·파일 무결성과 별도 임시 DB 복원 검증을 완료했고, 외부 예약은 비활성입니다.** 실제 운영 DB63개 테이블·Storage12개 파일과 접근 권한24검사를 검증했습니다. 새 Supabase 서비스의 Google 로그인/Storage API/푸시까지 검증한 것은 아닙니다. [실제 복원 기록](EXTERNAL_RESTORE_DRILL.md) · [운영 반영 기록](EXTERNAL_BACKUP_RELEASE.md).
 
 ## 보관 범위
 
@@ -102,7 +102,8 @@ npm run backup:offsite:drill
 | 운영 공개 설정으로 build/verify·소스/배포 보안 검사 | 통과; Google만 활성, 추가 연결/회원탈퇴 OFF 유지 |
 | 운영 읽기 전용 전후 지문 | Auth/identity·개인/그룹 데이터·백업·기기/푸시 키·cron·RLS 변경 없음 |
 | 실제 B2 업로드/다운로드·복호화·SHA-256 검사 | 성공: 운영 DB63개 테이블 덤프·Storage12개 파일 |
-| 새 Supabase 전체 복구 | 미실행: 별도 호환 복구 대상 필요 |
+| 실제 백업의 격리 DB 복원 | 성공: 테이블63개 데이터/권한, 기존2계정·접근24검사, 파일12개 무결성 |
+| 새 Supabase 서비스 전체 복구 | 미실행: Auth OAuth·Storage API·Edge·실푸시 검증 환경 필요 |
 
 - 단위: 연결 대상/TLS 제한, Storage 경로·누락·크기 검사, 손상된 백업/경로 탈출 차단, 암호화 저장소 설정 검사.
 - 통합: 로컬 PostgreSQL17의 실제 custom dump/restore와 실제 restic 암호화/check/restore. Storage는 합성 HTTP fixture. 원본 데이터/권한 지문 불변·복구 후 Auth UUID/개인/그룹 권한·파일 바이트·이전 백업 유지 검사.
