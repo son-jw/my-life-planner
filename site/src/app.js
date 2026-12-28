@@ -5,11 +5,15 @@ import {readAuthCallback,oauthMessage} from './oauth.js';
 import {authOptions,providerDetails} from './auth-providers.js';
 import {allowTopLevelApp} from './security.js';
 import {mountOperations} from './operations.js';
+import {notificationLaunch,listenNotificationRoutes} from './notification-navigation.js';
 import {parseBackup,makeBackup,planRestore,TABLE_LABELS,MAX_BACKUP_BYTES} from './backup.js';
 import {initializePwa,installationStatus,installPwa,updatePwa,pushSupported,enablePush,disablePush,pushState,testPush} from './pwa.js';
 import {rememberDevice} from './session-storage.js';
 import {MOODS,iso,parseDate,addDays,shiftMonth,daysBetween,dday,monthGrid,weekGrid,progress,sortTasks,esc,safeMood,blankData,validateConfig} from './core.js';
 if(!allowTopLevelApp(window,document))throw Error('Embedded Dayweave execution blocked');
+const notificationEntry=notificationLaunch(location.href,new URL('../',import.meta.url));
+let notificationRoute=notificationEntry?.route||null;
+if(notificationEntry)history.replaceState(null,'',notificationEntry.cleanUrl);
 captureGroupInvite(location.href);
 const authCallback=readAuthCallback(location.href);
 if(authCallback)history.replaceState(null,'',authCallback.cleanUrl);
@@ -278,7 +282,14 @@ document.addEventListener('click',async e=>{
 });
 function dirtyDiary(){const f=document.querySelector('#diary-form');if(!f)return false;const e=data.diary_entries.find(x=>x.entry_date===date)||{},v=Object.fromEntries(new FormData(f));return ['title','body','gratitude','tomorrow'].some(k=>v[k]!==String(e[k]??''))||mood!==safeMood(e.mood);}
 function canLeave(){return !dirtyDiary()||confirm('저장하지 않은 일기 변경사항이 있습니다. 이동할까요?');}
-let lastPage=page();window.addEventListener('hashchange',()=>{const invited=captureGroupInvite(location.href),p=page();if(p===lastPage&&!invited)return;if(lastPage==='diary'&&p!==lastPage&&!canLeave()){location.hash=lastPage;return;}lastPage=p;if(store)render();else if(invited)loginScreen();});
+let lastPage=page();
+listenNotificationRoutes(route=>{
+  if(busy||dirtyDiary()||modal?.open){notify('작성 중인 내용을 저장한 뒤 알림의 대상 화면으로 이동해 주세요.',true);return false;}
+  notificationRoute=route;
+  history.replaceState(null,'',location.pathname+location.search+'#'+route);
+  lastPage=route;closeModal();if(store)render();else loginScreen();return true;
+});
+window.addEventListener('hashchange',()=>{const invited=captureGroupInvite(location.href),p=page();if(p===lastPage&&!invited)return;if(lastPage==='diary'&&p!==lastPage&&!canLeave()){location.hash=lastPage;return;}lastPage=p;if(store)render();else if(invited)loginScreen();});
 window.addEventListener('beforeunload',e=>{if(dirtyDiary()||(busy&&restorePreview)){e.preventDefault();e.returnValue='';}});
 document.addEventListener('change',e=>{if(e.target.name==='selected-date'){if(canLeave())setDate(e.target.value||date);else e.target.value=date;}});
 
@@ -304,7 +315,7 @@ document.addEventListener('submit',async e=>{const f=e.target;if(!['login-form',
     if(authCallback.oauth||(cloud.hasGoogleRequest()&&!params.has('access_token'))){
       try{
         const result=await cloud.finishOAuth(params,location.href);
-        if(!result.linked&&result.returnHash)history.replaceState(null,'',location.pathname+location.search+result.returnHash);if(result.linked)history.replaceState(null,'',location.pathname+location.search+'#settings');
+        if(!result.linked&&(notificationRoute||result.returnHash))history.replaceState(null,'',location.pathname+location.search+(notificationRoute?'#'+notificationRoute:result.returnHash));if(result.linked)history.replaceState(null,'',location.pathname+location.search+'#settings');
         await start(cloud);
         if(store)notify(result.linked?`${providerDetails(result.provider).label} 계정을 연결했습니다. 기존 기록을 계속 사용할 수 있습니다.`:`${providerDetails(result.provider).label}로 로그인했습니다.`);
       }catch(error){

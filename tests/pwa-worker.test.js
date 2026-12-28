@@ -18,7 +18,22 @@ test('worker caches only offline resources, displays generic pushes, sends bound
  handlers.notificationclick({notification:{close(){},data:ops},waitUntil:p=>pending=p});await pending;assert.equal(opened.at(-1),'https://example.test/my-life-planner/#settings');
  handlers.push({data:{json:()=>({...ops,receipt_url:ops.receipt_url+'/evil'})},waitUntil:p=>pending=p});await pending;assert.equal(requests.length,prior+2,'unapproved suffix cannot receive capability');
  let capabilities;handlers.message({data:{type:'GET_NOTIFICATION_CAPABILITIES'},ports:[{postMessage:d=>capabilities=d}]});assert.equal(capabilities.operationsSettings,true);assert.equal(capabilities.receiptRetry,true);
+ assert.equal(capabilities.routeHandoff,true);
  handlers.notificationclick({notification:{close(){},data:{...ops,category:undefined,tag:'mlp-ops-test-2026-12-28'}},waitUntil:p=>pending=p});await pending;assert.equal(opened.at(-1),'https://example.test/my-life-planner/#settings');
+});
+
+test('warm notification clicks hand off the route before focusing and handle stale/null/failed navigation safely',async()=>{
+ const source=await readFile(new URL('../site/sw.js',import.meta.url),'utf8');
+ for(const mode of ['warm','blocked','legacy','null','failed']){
+  const handlers={},calls=[];let pending;
+  const returned={postMessage(m,p){calls.push('new-message:'+m.route);p[0].postMessage({handled:true,route:m.route});},focus:async()=>calls.push('new-focus')};
+  const current={url:'https://example.test/my-life-planner/#tasks',focused:true,visibilityState:'visible',focus:async()=>calls.push('focus'),navigate:async url=>{calls.push(url);if(mode==='failed')throw Error('stale');return mode==='null'?null:returned;}};
+  if(['warm','blocked'].includes(mode))current.postMessage=(m,p)=>{calls.push('message:'+m.route);p[0].postMessage({handled:true,blocked:mode==='blocked',route:m.route});};
+  vm.runInNewContext(source,{URL,Promise,MessageChannel,AbortController,setTimeout,clearTimeout,self:{location:{href:'https://example.test/my-life-planner/sw.js'},addEventListener:(n,f)=>handlers[n]=f,clients:{matchAll:async()=>[{url:'https://example.test/another-app/'},current],openWindow:async url=>{calls.push('open:'+url);return returned;}}}});
+  handlers.notificationclick({notification:{close(){},data:{category:'operations'}},waitUntil:p=>pending=p});await pending;
+  if(['warm','blocked'].includes(mode))assert.deepEqual(calls,['message:settings','focus'],'no full reload or extra window for current/blocked app');
+  else{assert.ok(calls.some(c=>c.includes('?mlp-notification=settings#settings')),'legacy app gets a full explicit launch route');if(mode!=='legacy')assert.ok(calls.includes('open:https://example.test/my-life-planner/#settings'));assert.equal(calls.at(-1),'new-focus','focus the returned client');}
+ }
 });
 
 test('notification navigation does not wait for receipt retries, and invalid/rate-limited receipts are final',async()=>{

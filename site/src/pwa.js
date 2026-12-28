@@ -21,7 +21,7 @@ export function notificationCapabilities(active,{Channel=globalThis.MessageChann
     const channel=new Channel();let done=false;
     const finish=value=>{if(done)return;done=true;clearTimeout(timer);channel.port1.close();resolve(value);};
     const timer=setTimeout(()=>finish(null),timeout);
-    channel.port1.onmessage=e=>finish(e.data?.operationsSettings===true&&e.data?.receiptRetry===true?e.data:null);
+    channel.port1.onmessage=e=>finish(e.data?.operationsSettings===true&&e.data?.receiptRetry===true&&e.data?.routeHandoff===true?e.data:null);
     try{active.postMessage({type:'GET_NOTIFICATION_CAPABILITIES'},[channel.port2]);}catch{channel.port2.close();finish(null);}
   });
 }
