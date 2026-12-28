@@ -3,10 +3,20 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {connection,storageURL,storageHeaders,downloadObject,verifyFiles,resticOptions,FORMAT,sha256,fullVerificationDue,uploadAndVerify,verifyUploadedSnapshot,toolFailureCode} from '../scripts/offsite-backup.js';
+import {connection,storageURL,storageHeaders,downloadObject,verifyFiles,resticOptions,FORMAT,sha256,fullVerificationDue,uploadAndVerify,verifyUploadedSnapshot,toolFailureCode,normalizedCatalog} from '../scripts/offsite-backup.js';
 
 const ref='a'.repeat(20),pass='fixture-password-not-a-secret';
 const key='sb_'+'secret_fixture-not-a-real-key';
+test('default ACL comparison ignores array ordering but retains principals, grantors and grant options',()=>{
+ const a={defaults:[{defaclacl:'{owner=arwdDxtm/owner,reader=r/owner}'}]},b={defaults:[{defaclacl:'{reader=r/owner,owner=arwdDxtm/owner}'}]};
+ assert.deepEqual(normalizedCatalog(a),normalizedCatalog(b));
+ assert.equal(typeof a.defaults[0].defaclacl,'string','comparison never mutates the signed manifest reference');
+ for(const acl of ['{owner=arwdDxtm/owner,reader=r*/owner}','{owner=arwdDxtm/owner,reader=r/other}','{owner=arwdDxtm/owner,PUBLIC=r/owner}'])assert.notDeepEqual(normalizedCatalog(a),normalizedCatalog({defaults:[{defaclacl:acl}]}));
+ const grants=[['owner','PUBLIC','USAGE',false],['owner','anon','USAGE',false]];
+ assert.deepEqual(normalizedCatalog({schemas:[{acl:grants}]}),normalizedCatalog({schemas:[{acl:[...grants].reverse()}]}));
+ const changed=structuredClone(grants);changed[0][3]=true;
+ assert.notDeepEqual(normalizedCatalog({schemas:[{acl:grants}]}),normalizedCatalog({schemas:[{acl:changed}]}));
+});
 test('repository failure diagnostics expose categories without private stderr',()=>{
  for(const [message,expected] of [['Endpoint url cannot have fully qualified paths.','s3_endpoint_invalid'],['SignatureDoesNotMatch fixture-private-endpoint','s3_signature_mismatch'],['AccessDenied fixture-private-key','s3_access_denied'],['no such host fixture-private-name','network_dns_failed']]){
   const result=toolFailureCode(message);assert.equal(result,expected);assert.ok(!result.includes('fixture-private'));

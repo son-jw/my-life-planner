@@ -117,6 +117,11 @@ export async function catalog(db,details=false){
 }
 export function normalizedCatalog(value){
  const copy=structuredClone(value);
+ // SQL text sorting follows each server's collation (e.g. PUBLIC can sort
+ // before or after lowercase role names). ACLs are sets; use one binary order
+ // in JavaScript without removing grantors, grantees or grant options.
+ for(const section of ['schemas','relations','functions'])for(const row of copy[section]||[])if(Array.isArray(row.acl))row.acl.sort((a,b)=>JSON.stringify(a)<JSON.stringify(b)?-1:JSON.stringify(a)>JSON.stringify(b)?1:0);
+ for(const row of copy.policies||[])if(Array.isArray(row.roles))row.roles.sort();
  // pg_dump may reorder pg_default_acl's physical array without changing any
  // grantor, grantee, grant option or privilege. Parse with PostgreSQL's existing
  // text-array parser and sort whole ACL entries, preserving their contents.

@@ -38,11 +38,7 @@ async function restoreRecordedAcls(db,expected,onReport){
     await db.query('reset role');
    }
   }
-  if(!same(await catalog(db,true),expected)){
-   const after=await catalog(db,true);
-   onReport({restoreComparison:'acl_replay_difference',objects:changes.map(({e,a},i)=>({section:e.proname?'functions':e.relname?'relations':'schemas',expectedGrants:e.acl,actualGrants:(e.proname?after.functions: e.relname?after.relations:after.schemas).find(r=>r.nspname===e.nspname&&r.proname===e.proname&&r.relname===e.relname&&r.args===e.args)?.acl}))});
-   throw new BackupError('restored_acl_replay_mismatch');
-  }
+  if(!same(await catalog(db,true),expected))throw new BackupError('restored_acl_replay_mismatch');
   await db.query('commit');
  }catch(e){await db.query('rollback');throw e;}
  return changes.length;
