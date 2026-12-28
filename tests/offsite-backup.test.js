@@ -3,10 +3,15 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {connection,storageURL,storageHeaders,downloadObject,verifyFiles,resticOptions,FORMAT,sha256,fullVerificationDue,uploadAndVerify,verifyUploadedSnapshot} from '../scripts/offsite-backup.js';
+import {connection,storageURL,storageHeaders,downloadObject,verifyFiles,resticOptions,FORMAT,sha256,fullVerificationDue,uploadAndVerify,verifyUploadedSnapshot,toolFailureCode} from '../scripts/offsite-backup.js';
 
 const ref='a'.repeat(20),pass='fixture-password-not-a-secret';
 const key='sb_'+'secret_fixture-not-a-real-key';
+test('repository failure diagnostics expose categories without private stderr',()=>{
+ for(const [message,expected] of [['Endpoint url cannot have fully qualified paths.','s3_endpoint_invalid'],['SignatureDoesNotMatch fixture-private-endpoint','s3_signature_mismatch'],['AccessDenied fixture-private-key','s3_access_denied'],['no such host fixture-private-name','network_dns_failed']]){
+  const result=toolFailureCode(message);assert.equal(result,expected);assert.ok(!result.includes('fixture-private'));
+ }
+});
 test('offsite Storage accepts a new server secret via apikey only, refusing legacy and public credentials',async()=>{
  assert.deepEqual(storageHeaders(key),{apikey:key});
  for(const value of [undefined,'', 'sb_publishable_fixture','anon','eyJ.fixture.signature',key+'\n'])assert.throws(()=>storageHeaders(value),/supabase_secret_key_required/);

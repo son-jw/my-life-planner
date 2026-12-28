@@ -14,6 +14,23 @@ export const FORMAT='dayweave/offsite-v1';
 export const SCHEMAS=['public','mlp_private','auth','storage','supabase_migrations'];
 const qi=s=>'"'+s.replaceAll('"','""')+'"';
 export class BackupError extends Error {constructor(code){super(code);this.code=code;}}
+export function toolFailureCode(diagnostic=''){
+ // Classify known failures without returning stderr, endpoints or credentials.
+ const patterns=[
+  ['repository_already_exists',/repository already exists|config file already exists/i],
+  ['s3_signature_mismatch',/SignatureDoesNotMatch|signature.*does not match/i],
+  ['s3_access_key_invalid',/InvalidAccessKeyId|invalid.*access.?key/i],
+  ['s3_access_denied',/AccessDenied|access denied|unauthorized|403 Forbidden/i],
+  ['s3_bucket_not_found',/NoSuchBucket|bucket.*does not exist|bucket.*not found/i],
+  ['s3_endpoint_invalid',/Endpoint.*(?:invalid|fully qualified|path)|invalid.*endpoint|unsupported.*protocol|invalid.*URL|unable to parse|invalid.*hostname|invalid.*port/i],
+  ['s3_region_invalid',/invalid.*region|AuthorizationHeaderMalformed/i],
+  ['repository_password_incorrect',/wrong password|incorrect password|no key found/i],
+  ['network_dns_failed',/no such host|ENOTFOUND|name.*not known/i],
+  ['network_tls_failed',/x509:|certificate.*(?:invalid|unknown|expired)|tls.*handshake/i],
+  ['network_connection_failed',/connection refused|timeout|network is unreachable/i]
+ ];
+ return patterns.find(([,p])=>p.test(diagnostic))?.[0]||'tool_failed';
+}
 const fail=code=>{throw new BackupError(code);};
 const within=(root,path)=>{const r=relative(root,path);return r===''||(!r.startsWith('..')&&!isAbsolute(r));};
 
@@ -27,7 +44,7 @@ export async function command(bin,args,{env=process.env,cwd,timeout=30*60*1000,c
   p.stderr?.on('data',b=>{if(diagnostic.length<32768)diagnostic+=b.toString();});
   const timer=setTimeout(()=>p.kill(),timeout);timer.unref();
   p.once('error',()=>{clearTimeout(timer);no(new BackupError('tool_unavailable'));});
-  p.once('close',code=>{clearTimeout(timer);if(code===0&&!overflow)ok(output);else{const e=new BackupError('tool_failed');e.tool=bin.split(/[\\/]/).pop();e.diagnostic=diagnostic;no(e);}});
+  p.once('close',code=>{clearTimeout(timer);if(code===0&&!overflow)ok(output);else{const e=new BackupError(toolFailureCode(diagnostic));e.tool=bin.split(/[\\/]/).pop();e.diagnostic=diagnostic;no(e);}});
  });
 }
 export function connection(url,{fixture=false,projectRef}={}){

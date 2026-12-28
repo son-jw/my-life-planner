@@ -92,7 +92,7 @@ try{
  missing=true;const failed=join(work.path,'failed');await mkdir(failed);
  await assert.rejects(exportSnapshot({config:source.config,base,key:storageKey,directory:failed}),/storage_download_failed/);
  const snapshots=JSON.parse(await command(options.bin,['snapshots','--json'],{env:options.env}));assert.equal(snapshots.length,1);checks++;
- await assert.rejects(command(options.bin,['cat','config'],{env:{...options.env,RESTIC_PASSWORD:'wrong-fixture-password-not-secret'}}),/tool_failed/);checks++;
+ await assert.rejects(command(options.bin,['cat','config'],{env:{...options.env,RESTIC_PASSWORD:'wrong-fixture-password-not-secret'}}),/repository_password_incorrect/);checks++;
  await writeFile(join(restored,'database.dump'),'tampered');await assert.rejects(verifyFiles(restored),/backup_integrity_failed/);checks++;
  assert.deepEqual(await inventory(db),before,'source data unchanged');assert.equal(await catalog(db),permissions,'source permissions unchanged');checks++;
  console.log(`PASS: native PostgreSQL dump/restore, encrypted restic backup/check/restore, Storage bytes, UUID/RLS/group-owner permissions; ${checks} recovery checks; ${manifest.tables.length} table fingerprints matched. Synthetic fixtures only.`);
