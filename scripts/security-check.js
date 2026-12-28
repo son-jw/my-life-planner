@@ -19,6 +19,7 @@ export function inspectFile(path,bytes){
  const file=path.replaceAll('\\','/'),issues=[];
  const add=(rule,line=1)=>issues.push({file,rule,line});
  if(/(?:^|\/)(?:dayweave-|my-life-planner-)[^/]*\.json$/i.test(file)||/(?:^|\/)(?:private-backups|backups)\//i.test(file))add('private-backup-path');
+ if(/\.(?:dump|backup)$/i.test(file)||/(?:^|\/)offsite-repository\//i.test(file)||bytes.subarray(0,5).toString()==='PGDMP')add('database-backup');
  if(/(?:^|\/)\.env(?:\..+)?$/i.test(file)&&!file.endsWith('.env.example'))add('environment-file');
  if(/\.(?:pem|key)$/i.test(file)||/(?:^|\/)site\/src\/config\.js$/.test(file))add('private-config-path');
  if(bytes.includes(0))return issues; // Binary/OCR/metadata inspection is out of scope.
@@ -37,7 +38,7 @@ export function inspectFile(path,bytes){
   }catch{/* Non-token strings are not credentials. */}
  }
  if(/\.json$/i.test(file)){
-  try{const value=JSON.parse(source);if(['my-life-planner/v1','dayweave/group-calendar-v1'].includes(value?.format))add('backup-payload');}catch{/* Not a JSON backup. */}
+  try{const value=JSON.parse(source);if(['my-life-planner/v1','dayweave/group-calendar-v1','dayweave/offsite-v1'].includes(value?.format))add('backup-payload');}catch{/* Not a JSON backup. */}
  }
  return issues;
 }

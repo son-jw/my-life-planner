@@ -9,6 +9,9 @@ my-life-planner-*.json
 dayweave-*.json
 /private-backups/
 /backups/
+*.dump
+*.backup
+/offsite-repository/
 *.pem
 *.key
 

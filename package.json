@@ -19,6 +19,10 @@
     "test:group-backup": "node tests/group_backup_rls_test.mjs",
     "test:auth-providers": "node tests/auth_providers_rls_test.mjs",
     "test:operations": "node tests/operations_monitor_rls_test.mjs",
+    "backup:offsite": "node scripts/offsite-backup.js backup",
+    "backup:offsite:verify": "node scripts/offsite-backup.js verify",
+    "backup:offsite:drill": "node scripts/offsite-backup.js drill",
+    "test:offsite": "node tests/offsite_backup_restore_test.mjs",
     "security:check": "node scripts/security-check.js",
     "security:staged": "node scripts/security-check.js --staged",
     "security:dist": "node scripts/security-check.js --dist"
@@ -32,6 +36,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",
     "esbuild": "0.28.2",
+    "pg": "8.23.1",
     "web-push": "3.6.7"
   }
 }

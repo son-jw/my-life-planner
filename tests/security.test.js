@@ -14,7 +14,9 @@ test('secret checks reject credential formats and nonpublic JWTs without echoing
 test('publishable settings and explicit test fixtures are allowed, but renamed JSON backups are rejected',()=>{
  assert.deepEqual(inspectFile('site/src/config.example.js',Buffer.from('sb_publishable_'+'a'.repeat(30))),[]);
  assert.deepEqual(inspectFile('tests/auth.test.js',Buffer.from("access_token:'fixture-"+'a'.repeat(30)+"'")),[]);
- for(const format of ['my-life-planner/v1','dayweave/group-calendar-v1'])assert.equal(inspectFile('site/renamed.json',Buffer.from(JSON.stringify({format,data:{}})))[0].rule,'backup-payload');
+ for(const format of ['my-life-planner/v1','dayweave/group-calendar-v1','dayweave/offsite-v1'])assert.equal(inspectFile('site/renamed.json',Buffer.from(JSON.stringify({format,data:{}})))[0].rule,'backup-payload');
+ assert.equal(inspectFile('renamed.dat',Buffer.from('PGDMP\0fixture'))[0].rule,'database-backup');
+ assert.equal(inspectFile('archive.dump',Buffer.from(''))[0].rule,'database-backup');
  for(const path of ['dayweave-2026.json','nested/dayweave-group-fixture.json','private-backups/a.txt','.env.production','secret.pem','site/src/config.js'])assert.ok(inspectFile(path,Buffer.from('')).length,path);
 });
 

@@ -1,0 +1,87 @@
+name: Encrypted external backup
+on:
+  schedule:
+    # 04:15 Asia/Seoul; Actions scheduling can be delayed.
+    - cron: '15 19 * * *'
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        description: Initialize once, back up, verify files, or restore to a new local cluster
+        options: [backup, init, verify, drill]
+        default: backup
+      snapshot:
+        description: Explicit restic snapshot ID for verify/drill (never a target DB URL)
+        required: false
+      full_verification:
+        type: boolean
+        description: Download and verify the latest new snapshot (first run or explicit recovery test)
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: external-backup
+  cancel-in-progress: false
+jobs:
+  external:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.EXTERNAL_BACKUPS_ENABLED == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: external-backup
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Install verified backup tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$RUNNER_TEMP/pgdg.asc"
+          test "$(gpg --show-keys --with-colons "$RUNNER_TEMP/pgdg.asc" | awk -F: '$1=="fpr" {print $10; exit}')" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 644 "$RUNNER_TEMP/pgdg.asc" /usr/share/keyrings/dayweave-pgdg.asc
+          echo 'deb [signed-by=/usr/share/keyrings/dayweave-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/dayweave-pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-17 postgresql-client-17
+          echo '/usr/lib/postgresql/17/bin' >> "$GITHUB_PATH"
+          curl --fail --silent --show-error --location https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_amd64.bz2 -o "$RUNNER_TEMP/restic.bz2"
+          echo '0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7  '"$RUNNER_TEMP/restic.bz2" | sha256sum --check --status
+          bunzip2 "$RUNNER_TEMP/restic.bz2"
+          chmod 700 "$RUNNER_TEMP/restic"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Test backup and isolated recovery with synthetic data
+        run: npm run test:offsite
+      - name: Run selected operation (private values suppressed)
+        shell: bash
+        env:
+          OPERATION: ${{ inputs.operation || 'backup' }}
+          OFFSITE_SNAPSHOT_ID: ${{ inputs.snapshot }}
+          OFFSITE_FULL_VERIFY: ${{ inputs.full_verification && 'true' || 'auto' }}
+          OFFSITE_WORK_DIR: ${{ runner.temp }}/dayweave-private
+          OFFSITE_PROJECT_REF: zcoqqnbqzafhhtqlsfiv
+          OFFSITE_DATABASE_URL: ${{ secrets.OFFSITE_DATABASE_URL }}
+          OFFSITE_STORAGE_KEY: ${{ secrets.OFFSITE_STORAGE_KEY }}
+          OFFSITE_CA_PEM: ${{ secrets.OFFSITE_CA_PEM }}
+          RESTIC_REPOSITORY: ${{ secrets.RESTIC_REPOSITORY }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          # For B2, set the exact region from the bucket endpoint, e.g. us-west-004.
+          AWS_DEFAULT_REGION: ${{ vars.OFFSITE_REGION }}
+          RESTIC_CACHE_DIR: ${{ runner.temp }}/dayweave-restic-cache
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -n "$OFFSITE_CA_PEM" ]; then
+            export OFFSITE_CA_FILE="$RUNNER_TEMP/dayweave-source-ca.pem"
+            printf '%s' "$OFFSITE_CA_PEM" > "$OFFSITE_CA_FILE"
+          fi
+          case "$OPERATION" in
+            init|backup|verify|drill) node scripts/offsite-backup.js "$OPERATION" ;;
+            *) exit 1 ;;
+          esac
+      # No upload-artifact/cache step: raw dumps and Auth/Storage content never
+      # become GitHub artifacts. The hosted ephemeral runner is discarded.
