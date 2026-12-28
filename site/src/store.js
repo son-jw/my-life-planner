@@ -153,7 +153,7 @@ export class CloudStore {
   }
   async operationsRequest(action){
     try{return await this.api('/functions/v1/ops-alerts',{method:'POST',body:{action}});}
-    catch(e){const error=Error(e.status===429?'관리자 알림 테스트는 하루 1회까지 가능합니다.':e.status===409?'먼저 이 기기의 알림을 켜 주세요.':'운영 상태 요청을 완료하지 못했습니다.');error.denied=e.status===403;throw error;}
+    catch(e){const error=Error(e.status===429?'관리자 알림 테스트는 하루 5회, 최소 1분 간격으로 가능합니다.':e.status===409?'먼저 이 기기의 알림을 켜 주세요.':'운영 상태 요청을 완료하지 못했습니다.');error.denied=e.status===403;throw error;}
   }
   async pushRequest(action,device_id,fields={}){
     try{return await this.api('/functions/v1/todo-push',{method:'POST',body:{action,device_id,...fields}});}

@@ -14,8 +14,8 @@ export function operationsMarkup(data){
  ${checks.length?checks.slice(0,6).map(c=>`<article class="backup-row"><strong>${esc(kinds[c.kind]||'점검')} · ${esc(day(c.check_day))} · ${esc(states[c.state]||'확인 필요')}</strong>
  <p class="fine">예약 실행 ${c.summary?.scheduler_ok===true?'확인':'미확인'} · 대상 ${count(c.summary?.expected)} · ${c.kind==='morning_push'?`기기 표시 ${count(c.summary?.displayed)} · 접수 ${count(c.summary?.accepted)} · 미확인 ${count(c.summary?.unconfirmed)}`:`완료 ${count(c.summary?.complete)} · 누락 ${count(c.summary?.missing)}`} · 실패 ${count(c.summary?.failed)}</p></article>`).join(''):'<p>첫 판정 시간 이후 결과가 표시됩니다.</p>'}
  ${deliveries.length?`<details><summary>관리자 알림 전달 기록</summary>${deliveries.slice(0,12).map(j=>`<p class="fine">${esc(day(j.check_day))} ${esc(kinds[j.kind]||'운영 알림')} · ${esc(states[j.status]||'확인 필요')}</p>`).join('')}</details>`:''}
- <p><button type="button" class="btn" data-ops="refresh">점검 결과 새로고침</button> <button type="button" class="btn" data-ops="test" ${data?.admin_devices>0?'':'disabled'}>관리자 알림 테스트</button></p>
- <p class="fine">테스트는 하루 1회입니다. 표시 응답이 없으면 수신 성공으로 판정하지 않습니다. Supabase 전체 중단·관리자 구독 만료 시 이 경로의 알림도 도착하지 않을 수 있습니다.</p>`;
+ <p><button type="button" class="btn" data-ops="refresh">점검 결과 새로고침</button> <button type="button" class="btn" data-ops="test" ${data?.admin_devices>0&&data?.test_used_today<5?'':'disabled'}>관리자 알림 테스트</button></p>
+ <p class="fine">관리자 테스트 오늘 ${count(data?.test_used_today)} / 5회 · 최소 1분 간격입니다. 표시 응답이 없으면 수신 성공으로 판정하지 않습니다. Supabase 전체 중단·관리자 구독 만료 시 이 경로의 알림도 도착하지 않을 수 있습니다.</p>`;
 }
 export async function mountOperations(store,host,notify){
  if(!host||store.mode!=='cloud')return;

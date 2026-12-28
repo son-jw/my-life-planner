@@ -47,6 +47,11 @@ try{
  await role('service_role');await assert.rejects(()=>q('select mlp_private.check_operations()'),e=>e.code==='42501');
  // Isolated test transport; independent from normal TODO test quota/state.
  assert.equal((await rpc('mlp_ops_user',[id(7),'test'])).queued,1);await assert.rejects(()=>rpc('mlp_ops_user',[id(7),'test']),e=>e.code==='PT429');
+ await role();const originalAlerts=await q('select to_jsonb(a) r from mlp_private.ops_alerts a order by id');
+ await db.exec(await readFile(new URL('../supabase/migrations/20261228015829_operations_test_quota.sql',import.meta.url),'utf8'));
+ assert.deepEqual(await q("select to_jsonb(a)-'test_sequence' r from mlp_private.ops_alerts a order by id"),originalAlerts,'quota upgrade preserves existing alerts and their timestamps');
+ await role('service_role');const quotaStatus=await rpc('mlp_ops_user',[id(7),'status']);assert.equal(quotaStatus.test_used_today,1);assert.equal(quotaStatus.test_limit,5);assert.equal(quotaStatus.test_interval_seconds,60);
+ await assert.rejects(()=>rpc('mlp_ops_user',[id(7),'test']),e=>e.code==='PT429'&&e.message.includes('minute'),'cooldown still enforced after upgrade');
  await role();let j=(await q("select j.* from mlp_private.ops_alert_jobs j join mlp_private.ops_alerts a on a.id=j.alert_id where a.kind='test'"))[0];
  await role('service_role');assert.equal(await rpc('mlp_ops_claim',[j.id,id(999)]),null);const claim=await rpc('mlp_ops_claim',[j.id,j.token]);assert.equal(claim.kind,'test');assert.equal(await rpc('mlp_ops_claim',[j.id,j.token]),null);
  assert.equal(await rpc('mlp_ops_receipt',[j.id,id(999)]),false);assert.equal(await rpc('mlp_ops_receipt',[j.id,j.receipt_token]),true);await rpc('mlp_ops_finish',[j.id,j.token,'accepted']);
@@ -86,5 +91,16 @@ try{
  const todo=(await q('select * from mlp_private.push_jobs where id=$1',[id(900)]))[0];await role('service_role');assert.equal(await rpc('mlp_push_receipt',[todo.id,j.receipt_token]),false);assert.equal(await rpc('mlp_push_receipt',[todo.id,todo.receipt_token]),true,'original TODO ack preserved');
  await role();await q("update mlp_private.ops_alert_jobs set status='accepted',expires_at=now()-interval '31 minutes' where id=$1",[j.id]);await role('service_role');assert.equal(await rpc('mlp_push_receipt',[j.id,j.receipt_token]),false,'expiry remains enforced');
  for(const r of ['anon','authenticated','supabase_auth_admin']){await role(r);for(const sql of ['select public.mlp_push_receipt(null,null)','select mlp_private.todo_push_receipt(null,null)'])await assert.rejects(()=>q(sql),e=>e.code==='42501');}
- console.log('PASS: additive migration/cron, admin-only status and transport, missing/failed/stuck backups, object presence, cron omission, no-due healthy, accepted vs displayed, grace periods, dedupe/recovery, one-use claims, receipt ordering, bounded retry/unknown, legacy receipt dispatch with namespace isolation/expiry/ACL, unchanged existing state; local stubs');
+ // The existing first test counts; only slots 1..4 remain, each with a new job.
+ for(let used=2;used<=5;used++){
+  await role();await db.exec("update mlp_private.ops_alerts set created_at=now()-interval '2 minutes' where kind='test'");
+  await role('service_role');const sent=await rpc('mlp_ops_user',[id(7),'test']);assert.equal(sent.test_used_today,used);assert.equal(sent.test_limit,5);
+  assert.equal((await rpc('mlp_ops_user',[id(7),'status'])).test_used_today,used);
+  await assert.rejects(()=>rpc('mlp_ops_user',[id(7),'test']),e=>e.code==='PT429');
+ }
+ await role();await db.exec("update mlp_private.ops_alerts set created_at=now()-interval '2 minutes' where kind='test'");await role('service_role');
+ await assert.rejects(()=>rpc('mlp_ops_user',[id(7),'test']),e=>e.code==='PT429'&&e.message.includes('Five'),'sixth test denied after cooldown');
+ await role();assert.equal((await q("select count(*)::int n from mlp_private.ops_alerts where kind='test'"))[0].n,5);assert.equal((await q("select count(distinct a.test_sequence)::int n from mlp_private.ops_alerts a where kind='test'"))[0].n,5);
+ const beforeRepeat=(await q("select count(*)::int n from mlp_private.ops_alerts where kind='personal_backup'"))[0].n;await q("select mlp_private.record_ops_check('personal_backup',$1,'{\"scheduler_ok\":false}')",[day]);await q("select mlp_private.record_ops_check('personal_backup',$1,'{\"scheduler_ok\":false}')",[day]);assert.equal((await q("select count(*)::int n from mlp_private.ops_alerts where kind='personal_backup'"))[0].n,beforeRepeat,'real incidents remain once/day');
+ console.log('PASS: additive migration/cron, admin-only status and transport, missing/failed/stuck backups, object presence, cron omission, no-due healthy, accepted vs displayed, grace periods, dedupe/recovery, one-use claims, receipt ordering, bounded retry/unknown, legacy receipt dispatch with namespace isolation/expiry/ACL; 5/day quota preserves prior usage, 1-minute cooldown and incident dedupe; local stubs');
 }finally{await db.close();}

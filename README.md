@@ -92,7 +92,7 @@ export const config = Object.freeze({
 
 기존 운영 프로젝트에는 초기화 SQL이나 과거 정책을 다시 실행하지 마세요. 새 프로젝트를 구성할 때만 다음 순서를 따릅니다.
 
-1. PostgreSQL 15 이상에서 `supabase/schema.sql`을 한 번 적용하고 `supabase/migrations/`를 이름순으로 **현재 마지막 `20261228014012_ops_receipt_compatibility.sql`까지** 적용합니다. pg_cron/pg_net 등 선행 조건은 기능별 운영 문서를 확인합니다.
+1. PostgreSQL 15 이상에서 `supabase/schema.sql`을 한 번 적용하고 `supabase/migrations/`를 이름순으로 **현재 마지막 `20261228015829_operations_test_quota.sql`까지** 적용합니다. pg_cron/pg_net 등 선행 조건은 기능별 운영 문서를 확인합니다.
 2. Google OAuth·신규 가입을 설정하고 익명 로그인은 끕니다. Google 콘솔 callback은 Supabase가 표시하는 `/auth/v1/callback`, 앱 복귀 주소는 앱 루트입니다. 로컬 인증 시 실제 로컬 주소도 Supabase의 허용 Redirect URLs에 등록합니다.
 3. 자동 백업·푸시·그룹에는 별도 Edge Functions와 서버 endpoint/스케줄 설정이 필요합니다. **Pages 빌드는 SQL과 Edge를 배포하지 않습니다.** 기존 운영 버전은 `todo-push v3`, `family-groups v2`, `daily-backup v1`, `group-backups v1`, `ops-alerts v2`입니다.
 4. 사용자 사이의 개인·그룹·백업 접근 경계와 미인증 차단을 검증한 후 실제 기록을 입력합니다. 카카오·네이버·계정 연결·회원 탈퇴는 별도 검증 및 활성화 대상입니다.
@@ -133,7 +133,7 @@ npm run build
 npm run verify:build
 ```
 
-Node 단위 테스트는 현재 97개입니다. SQL 10개 실행 항목은 **임시 PGlite PostgreSQL과 Auth/Storage/네트워크 모의 환경**을 사용하며 운영 DB를 수정하지 않습니다. `test:owner`는 과거 개인 정책의 회귀 검사이고 현재 운영 정책은 공개 Google 가입입니다. 성공 결과만으로 실제 Google 동의·로그인이나 알림 전달을 증명하지 않습니다.
+Node 단위 테스트는 현재 98개입니다. SQL 10개 실행 항목은 **임시 PGlite PostgreSQL과 Auth/Storage/네트워크 모의 환경**을 사용하며 운영 DB를 수정하지 않습니다. `test:owner`는 과거 개인 정책의 회귀 검사이고 현재 운영 정책은 공개 Google 가입입니다. 성공 결과만으로 실제 Google 동의·로그인이나 알림 전달을 증명하지 않습니다.
 
 브라우저 스크립트는 `tests/*browser_test.py`와 `tests/auth_providers_browser_test.mjs`입니다. Python/Playwright 또는 JS Playwright와 Chromium이 별도로 필요합니다. JS 테스트는 빌드된 `dist/`를 사용하며 `MLP_PLAYWRIGHT_MODULE`·`MLP_CHROMIUM`으로 설치 경로를 지정할 수 있습니다. 실제 렌더링·PKCE SDK를 사용해도 외부 인증 응답은 모의입니다.
 

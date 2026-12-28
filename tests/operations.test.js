@@ -28,3 +28,7 @@ test('operations receipts require exact capability and status UI escapes untrust
  assert.equal((await h(req({action:'receipt',job_id:id(1),receipt_token:'bad'}))).status,401);assert.equal((await h(req({action:'receipt',job_id:id(1),receipt_token:id(2)}))).status,200);
  const html=operationsMarkup({enabled:true,admin_devices:1,checks:[{kind:'<img src=x>',check_day:'<script>',state:'<script>',summary:{expected:'<script>',scheduler_ok:true}}]});assert.ok(!html.includes('<script>'));assert.ok(!html.includes('<img src=x>'));assert.ok(html.includes('관리자 전용'));
 });
+test('administrator test usage is visible and the fifth use disables only the test button',()=>{
+ const remaining=operationsMarkup({enabled:true,admin_devices:1,test_used_today:1});assert.ok(remaining.includes('오늘 1 / 5회'));assert.match(remaining,/data-ops="test" >관리자 알림 테스트/);
+ const full=operationsMarkup({enabled:true,admin_devices:1,test_used_today:5});assert.match(full,/data-ops="test" disabled/);assert.match(full,/data-ops="refresh">/);
+});

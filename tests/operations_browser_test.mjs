@@ -17,7 +17,7 @@ try{
    assert.equal(u.origin,cloud);
    if(u.pathname==='/auth/v1/user')return json(user);
    if(u.pathname.endsWith('/mlp_check_access'))return json(true);
-   if(u.pathname.endsWith('/ops-alerts')){const b=r.postDataJSON();assert.deepEqual(Object.keys(b),['action']);if(!admin)return json({error:'administrator_required'},403);if(b.action==='test'){testRequests++;return json({queued:1});}return json({enabled:true,admin_devices:1,last_checked_at:'2026-12-28T00:30:00Z',checks:[{kind:'morning_push',check_day:'2026-12-28',state:'warning',summary:{scheduler_ok:true,expected:1,displayed:0,accepted:1,unconfirmed:1,failed:0}}],deliveries:[{kind:'test',check_day:'2026-12-28',status:'displayed'}]});}
+   if(u.pathname.endsWith('/ops-alerts')){const b=r.postDataJSON();assert.deepEqual(Object.keys(b),['action']);if(!admin)return json({error:'administrator_required'},403);if(b.action==='test'){testRequests++;return json({queued:1});}return json({enabled:true,admin_devices:1,test_used_today:1+testRequests,test_limit:5,last_checked_at:'2026-12-28T00:30:00Z',checks:[{kind:'morning_push',check_day:'2026-12-28',state:'warning',summary:{scheduler_ok:true,expected:1,displayed:0,accepted:1,unconfirmed:1,failed:0}}],deliveries:[{kind:'test',check_day:'2026-12-28',status:'displayed'}]});}
    if(u.pathname.endsWith('/todo-push'))return json({enabled:false});
    if(u.pathname.startsWith('/rest/v1/')){if(r.method()!=='GET'){writes++;return json({error:'unexpected_write'},400);}const t=u.pathname.split('/').at(-1);return json(t==='tasks'?[{id:'fixture-task',user_id:user.id,title:'보존할 TODO',status:'open',priority:'A',priority_order:1,due_date:'2026-12-28',push_preview:false}]:[]);}
    throw Error('Unexpected path '+u.pathname);
