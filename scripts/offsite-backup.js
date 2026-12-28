@@ -7,7 +7,7 @@ import {resolve,relative,isAbsolute,join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {pipeline} from 'node:stream/promises';
 import {Transform} from 'node:stream';
-import {Client} from 'pg';
+import {Client,types} from 'pg';
 
 const ROOT=resolve(fileURLToPath(new URL('../',import.meta.url)));
 export const FORMAT='dayweave/offsite-v1';
@@ -114,6 +114,14 @@ export async function catalog(db,details=false){
  result.columns=(await db.query(`select n.nspname,c.relname,a.attname,a.attacl::text from pg_attribute a join pg_class c on c.oid=a.attrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname=any($1) and a.attacl is not null and not a.attisdropped order by 1,2,3`,[SCHEMAS])).rows;
  result.defaults=(await db.query(`select pg_get_userbyid(d.defaclrole) owner,n.nspname,d.defaclobjtype,d.defaclacl::text from pg_default_acl d left join pg_namespace n on n.oid=d.defaclnamespace where n.nspname=any($1) order by 1,2,3`,[SCHEMAS])).rows;
  return details?result:createHash('sha256').update(JSON.stringify(result)).digest('hex');
+}
+export function normalizedCatalog(value){
+ const copy=structuredClone(value);
+ // pg_dump may reorder pg_default_acl's physical array without changing any
+ // grantor, grantee, grant option or privilege. Parse with PostgreSQL's existing
+ // text-array parser and sort whole ACL entries, preserving their contents.
+ for(const d of copy.defaults||[])if(typeof d.defaclacl==='string')d.defaclacl=types.getTypeParser(1009,'text')(d.defaclacl).sort();
+ return copy;
 }
 export function storageURL(base,bucket,name){
  if(!/^[a-zA-Z0-9_-]+$/.test(bucket)||typeof name!=='string'||name.split('/').some(p=>!p||p==='.'||p==='..'||p.includes('\\')))fail('unsafe_storage_path');

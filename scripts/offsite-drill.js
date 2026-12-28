@@ -5,12 +5,14 @@ import {createServer} from 'node:net';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {Client} from 'pg';
-import {BackupError,command,pgEnvironment,inventory,catalog,verifyFiles,SCHEMAS} from './offsite-backup.js';
+import {BackupError,command,pgEnvironment,inventory,catalog,normalizedCatalog,verifyFiles,SCHEMAS} from './offsite-backup.js';
 
 const qi=s=>'"'+s.replaceAll('"','""')+'"';
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-async function restoreRecordedAcls(db,expected){
- const actual=await catalog(db,true),changes=[];
+const same=(a,b)=>hash(normalizedCatalog(a))===hash(normalizedCatalog(b));
+async function restoreRecordedAcls(db,expected,onReport){
+ const actual=normalizedCatalog(await catalog(db,true)),changes=[];
+ expected=normalizedCatalog(expected);
  for(const section of Object.keys(expected)){
   if(actual[section].length!==expected[section].length)throw new BackupError('restore_catalog_shape_mismatch');
   for(let i=0;i<expected[section].length;i++){
@@ -36,7 +38,11 @@ async function restoreRecordedAcls(db,expected){
     await db.query('reset role');
    }
   }
-  if(await catalog(db)!==hash(expected))throw new BackupError('restored_acl_replay_mismatch');
+  if(!same(await catalog(db,true),expected)){
+   const after=await catalog(db,true);
+   onReport({restoreComparison:'acl_replay_difference',objects:changes.map(({e,a},i)=>({section:e.proname?'functions':e.relname?'relations':'schemas',expectedGrants:e.acl,actualGrants:(e.proname?after.functions: e.relname?after.relations:after.schemas).find(r=>r.nspname===e.nspname&&r.proname===e.proname&&r.relname===e.relname&&r.args===e.args)?.acl}))});
+   throw new BackupError('restored_acl_replay_mismatch');
+  }
   await db.query('commit');
  }catch(e){await db.query('rollback');throw e;}
  return changes.length;
@@ -91,7 +97,7 @@ export async function restoreDrill(directory,clusterDirectory,{validate,inspect,
    const actual=await inventory(restored,SCHEMAS);
    if(JSON.stringify(actual)!==JSON.stringify(manifest.tables))throw new BackupError('restored_database_mismatch');
    if(inspect)await inspect(restored);
-   if(await catalog(restored)!==manifest.catalog){
+   if(await catalog(restored)!==manifest.catalog&&!(expectedCatalog&&same(await catalog(restored,true),expectedCatalog))){
     if(expectedCatalog){
      const actualCatalog=await catalog(restored,true),differences=[];
      for(const section of Object.keys(expectedCatalog)){
@@ -101,15 +107,15 @@ export async function restoreDrill(directory,clusterDirectory,{validate,inspect,
       }
      }
      onReport({restoreComparison:'mismatch',differences});
-     const count=await restoreRecordedAcls(restored,expectedCatalog);
+     const count=await restoreRecordedAcls(restored,expectedCatalog,onReport);
      onReport({restoreComparison:'recorded_acls_replayed',objects:count});
     }
-    if(await catalog(restored)!==manifest.catalog)throw new BackupError('restored_permissions_mismatch');
+    if(await catalog(restored)!==manifest.catalog&&!(expectedCatalog&&same(await catalog(restored,true),expectedCatalog)))throw new BackupError('restored_permissions_mismatch');
    }
    if(validate)await validate(restored,manifest);
    const {verifyRestoredAccess}=await import('./offsite-access-check.js');
    const access=await verifyRestoredAccess(restored);
-   if(JSON.stringify(await inventory(restored,SCHEMAS))!==JSON.stringify(manifest.tables)||await catalog(restored)!==manifest.catalog)throw new BackupError('restore_check_changed_data');
+   if(JSON.stringify(await inventory(restored,SCHEMAS))!==JSON.stringify(manifest.tables)||(await catalog(restored)!==manifest.catalog&&!(expectedCatalog&&same(await catalog(restored,true),expectedCatalog))))throw new BackupError('restore_check_changed_data');
    onReport({restoreAccess:'verified',...access});
   }finally{await restored.end();}
   return {tables:manifest.tables.length,objects:manifest.objects.length};
