@@ -54,6 +54,10 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Test backup and isolated recovery with synthetic data
         run: npm run test:offsite
+        env:
+          # Only synthetic fixtures receive debug output; source/storage secrets
+          # are injected into the separate operation step below.
+          OFFSITE_FIXTURE_DEBUG: 'true'
       - name: Run selected operation (private values suppressed)
         shell: bash
         env:

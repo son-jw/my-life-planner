@@ -20,7 +20,9 @@ export async function temporaryPostgres(directory){
  const running=join(directory,'RUNNING');await writeFile(running,'Do not remove this directory before stopping its PostgreSQL process.');
  // PostgreSQL descendants can inherit pg_ctl's pipe handles on Windows. Ignore
  // both streams for this daemon launcher so process completion remains bounded.
- await command(pgCtl,['-D',data,'-l',join(directory,'postgres.log'),'-o',`-h 127.0.0.1 -p ${port} -c max_connections=12 -c shared_buffers=32MB`,'-w','-t','60','start'],{timeout:70000,capture:false});
+ // Distribution builds may default Unix sockets to /var/run/postgresql, which
+ // the unprivileged runner cannot write. All drill clients use loopback TCP.
+ await command(pgCtl,['-D',data,'-l',join(directory,'postgres.log'),'-o',`-h 127.0.0.1 -p ${port} -c unix_socket_directories= -c max_connections=12 -c shared_buffers=32MB`,'-w','-t','60','start'],{timeout:70000,capture:false});
  return {config:{host:'127.0.0.1',port,user:'postgres',password,database:'postgres',ssl:false,connectionTimeoutMillis:30000},
   async stop(){await command(pgCtl,['-D',data,'-w','-t','60','-m','immediate','stop'],{timeout:70000});const {unlink}=await import('node:fs/promises');await unlink(running);}};
 }
