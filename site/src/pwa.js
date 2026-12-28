@@ -6,7 +6,8 @@ export async function initializePwa(onChange=()=>{}){
   if(!('serviceWorker' in navigator))return;
   try{
     registration=await navigator.serviceWorker.register(new URL('../sw.js',import.meta.url).pathname,{scope:new URL('../',import.meta.url).pathname,updateViaCache:'none'});
-    const changed=()=>onChange();registration.addEventListener('updatefound',()=>registration.installing?.addEventListener('statechange',changed));
+    const changed=()=>onChange(),watch=()=>registration.installing?.addEventListener('statechange',changed);
+    registration.addEventListener('updatefound',watch);watch();
     if(!navigator.serviceWorker.controller&&registration.waiting)registration.waiting.postMessage({type:'SKIP_WAITING'});
     onChange();
   }catch{onChange();}
@@ -14,6 +15,22 @@ export async function initializePwa(onChange=()=>{}){
 export function installationStatus(){return {installed:standalone(),canInstall:!!installPrompt,updateReady:!!registration?.waiting,supported:'serviceWorker' in navigator};}
 export async function installPwa(){if(!installPrompt)return false;const p=installPrompt;installPrompt=null;await p.prompt();return (await p.userChoice).outcome==='accepted';}
 export function updatePwa(){navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});registration?.waiting?.postMessage({type:'SKIP_WAITING'});}
+export function notificationCapabilities(active,{Channel=globalThis.MessageChannel,timeout=1500}={}){
+  if(!active||!Channel)return Promise.resolve(null);
+  return new Promise(resolve=>{
+    const channel=new Channel();let done=false;
+    const finish=value=>{if(done)return;done=true;clearTimeout(timer);channel.port1.close();resolve(value);};
+    const timer=setTimeout(()=>finish(null),timeout);
+    channel.port1.onmessage=e=>finish(e.data?.operationsSettings===true&&e.data?.receiptRetry===true?e.data:null);
+    try{active.postMessage({type:'GET_NOTIFICATION_CAPABILITIES'},[channel.port2]);}catch{channel.port2.close();finish(null);}
+  });
+}
+export async function ensureOperationsWorker(){
+  const r=await worker();
+  if(await notificationCapabilities(r.active))return;
+  try{await r.update();}catch{}
+  throw Error('앱의 알림 처리가 이전 버전입니다. 설정의 새 버전으로 업데이트를 적용한 뒤 다시 시도해 주세요. 테스트 횟수는 사용하지 않았습니다.');
+}
 export function pushSupported(){return globalThis.isSecureContext&&'serviceWorker' in navigator&&'PushManager' in globalThis&&'Notification' in globalThis;}
 export function deviceId(userId){const key='mlp.push.device.'+userId;let id=localStorage.getItem(key);if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id||'')){id=crypto.randomUUID();localStorage.setItem(key,id);}return id;}
 async function worker(){if(!pushSupported())throw Error('이 브라우저는 푸시 알림을 지원하지 않습니다. Android Chrome으로 열어 주세요.');if(!registration)throw Error('설치 기능을 준비 중입니다. 잠시 후 다시 시도해 주세요.');return navigator.serviceWorker.ready;}

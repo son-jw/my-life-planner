@@ -27,7 +27,7 @@ export function createOperationsHandler({url,publicKey,serviceKey,push,fetcher=f
     if(!Object.hasOwn(labels,j.kind)||!/^\d{4}-\d{2}-\d{2}$/.test(j.day)||!uuid.test(j.receipt_token))throw Error('invalid_job');
     const payload=JSON.stringify({title:j.kind==='test'?'Dayweave 운영 알림 테스트':'Dayweave 운영 확인 필요',
      body:j.kind==='test'?'관리자 실패 알림 연결 테스트입니다. 눌러서 운영 상태를 확인하세요.':labels[j.kind]+' 점검에서 확인이 필요합니다. 눌러서 운영 상태를 확인하세요.',
-     category:'operations',tag:'mlp-ops-'+j.kind+'-'+j.day,job_id:input.job_id,receipt_token:j.receipt_token,receipt_url:url+'/functions/v1/ops-alerts'});
+     category:'operations',tag:'mlp-ops-'+j.kind+'-'+j.day,job_id:input.job_id,receipt_token:j.receipt_token,receipt_url:url+'/functions/v1/todo-push'});
     const details=push.generateRequestDetails(j.subscription,payload,{vapidDetails:{subject:'https://son-jw.github.io/my-life-planner/',...j.keys},TTL:600,urgency:'normal',topic:'mlp-ops-'+j.kind});
     const endpoint=new URL(details.endpoint);
     if(endpoint.protocol!=='https:'||endpoint.port||endpoint.username||endpoint.password||!(/^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/.test(endpoint.hostname)))throw Error('invalid_provider');

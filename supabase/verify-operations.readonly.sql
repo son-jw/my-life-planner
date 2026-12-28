@@ -9,7 +9,7 @@ select 'admin_devices' as section,count(*) as enabled_devices from mlp_private.p
 select 'permissions' as section,p.proname,pg_get_userbyid(p.proowner) as owner,p.prosecdef,
 has_function_privilege('anon',p.oid,'execute') as anon_execute,
 has_function_privilege('authenticated',p.oid,'execute') as authenticated_execute
-from pg_proc p join pg_namespace n on n.oid=p.pronamespace where (n.nspname='public' and p.proname like 'mlp_ops_%')
-or (n.nspname='mlp_private' and p.proname in ('check_operations','record_ops_check','queue_ops_alerts','is_ops_admin'));
+from pg_proc p join pg_namespace n on n.oid=p.pronamespace where (n.nspname='public' and (p.proname like 'mlp_ops_%' or p.proname='mlp_push_receipt'))
+or (n.nspname='mlp_private' and p.proname in ('check_operations','record_ops_check','queue_ops_alerts','is_ops_admin','todo_push_receipt'));
 select 'schedule' as section,jobname,schedule,active from cron.job where jobname='mlp-operations-monitor';
 rollback;

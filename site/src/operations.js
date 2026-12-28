@@ -1,4 +1,5 @@
 import {esc} from './core.js';
+import {ensureOperationsWorker} from './pwa.js';
 const kinds={personal_backup:'개인 백업',group_backup:'그룹 일정 백업',morning_push:'오전 8시 TODO 푸시',test:'운영 알림 테스트'};
 const states={ok:'정상',warning:'확인 필요',failed:'실패',queued:'발송 대기',processing:'발송 중',accepted:'푸시 서버 접수',displayed:'기기 표시 확인',unknown:'발송 결과 불명',expired:'구독 만료',skipped:'발송 제외'};
 const count=n=>Number.isSafeInteger(n)&&n>=0?String(n):'—';
@@ -26,7 +27,7 @@ export async function mountOperations(store,host,notify){
  host.addEventListener('click',async e=>{
   const button=e.target.closest('[data-ops]');if(!button||busy)return;
   busy=true;button.disabled=true;
-  try{if(button.dataset.ops==='test'){await store.operationsRequest('test');notify('관리자 테스트 알림을 요청했습니다. 휴대폰에서 확인해 주세요.');}await refresh();}
+  try{if(button.dataset.ops==='test'){await ensureOperationsWorker();await store.operationsRequest('test');notify('관리자 테스트 알림을 요청했습니다. 휴대폰에서 확인해 주세요.');}await refresh();}
   catch(e){if(host.isConnected)notify(e.message,true);}
   finally{busy=false;if(button.isConnected)button.disabled=false;}
  });

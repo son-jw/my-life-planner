@@ -26,6 +26,7 @@ try{
  await db.exec(await readFile(new URL('../supabase/migrations/20261228003627_operations_monitor.sql',import.meta.url),'utf8'));
  assert.deepEqual(await snapshot(),before,'migration does not change existing data, keys, subscriptions, jobs or users');
  assert.deepEqual(await q("select * from cron.job where jobname<>'mlp-operations-monitor' order by jobname"),oldCron);
+ const preCompatibility=await snapshot();await db.exec(await readFile(new URL('../supabase/migrations/20261228014012_ops_receipt_compatibility.sql',import.meta.url),'utf8'));assert.deepEqual(await snapshot(),preCompatibility,'receipt compatibility only changes functions');
  await q("insert into cron.job_run_details select jobid,'succeeded',$1::timestamptz,$1::timestamptz+interval '1 minute' from cron.job where jobname='mlp-daily-backups'",[day+'T03:00:00+09:00']);
  await q("insert into cron.job_run_details select jobid,'succeeded',$1::timestamptz,$1::timestamptz+interval '1 minute' from cron.job where jobname='mlp-group-calendar-backups'",[day+'T03:15:00+09:00']);
  await q("insert into cron.job_run_details select jobid,'succeeded',$1::timestamptz,$1::timestamptz+interval '1 minute' from cron.job where jobname='mlp-morning-todo-push'",[day+'T08:00:00+09:00']);
@@ -76,5 +77,14 @@ try{
  await q("update mlp_private.ops_alert_jobs set status='processing',expires_at=now()-interval '1 second' where id=$1",[j.id]);await q('select mlp_private.queue_ops_alerts()');assert.equal((await q('select status from mlp_private.ops_alert_jobs where id=$1',[j.id]))[0].status,'unknown');
  await q("update mlp_private.ops_alert_jobs set status='failed',attempts=3 where id=$1",[j.id]);await q('select mlp_private.queue_ops_alerts()');assert.equal((await q('select attempts from mlp_private.ops_alert_jobs where id=$1',[j.id]))[0].attempts,3);
  const preserved=await snapshot();await q('select mlp_private.check_operations($1)',[at]);assert.deepEqual(await snapshot(),preserved,'scanning and alert queue do not modify existing user data or TODO delivery state');
- console.log('PASS: additive migration/cron, admin-only status and transport, missing/failed/stuck backups, object presence, cron omission, no-due healthy, accepted vs displayed, grace periods, dedupe/recovery, one-use claims, receipt ordering, bounded retry/unknown, unchanged existing state; local stubs');
+ // Legacy /todo-push reaches the original RPC name for both delivery namespaces.
+ const devicesBefore=await q('select to_jsonb(d) r from mlp_private.push_devices d order by id');
+ await q("update mlp_private.ops_alert_jobs set status='accepted',expires_at=now()+interval '4 minutes' where id=$1",[j.id]);
+ j=(await q('select * from mlp_private.ops_alert_jobs where id=$1',[j.id]))[0];
+ await role('service_role');assert.equal(await rpc('mlp_push_receipt',[j.id,id(999)]),false);assert.equal(await rpc('mlp_push_receipt',[j.id,j.receipt_token]),true);
+ await role();assert.equal((await q('select status from mlp_private.ops_alert_jobs where id=$1',[j.id]))[0].status,'displayed');assert.deepEqual(await q('select to_jsonb(d) r from mlp_private.push_devices d order by id'),devicesBefore,'operations ack never changes TODO device status');
+ const todo=(await q('select * from mlp_private.push_jobs where id=$1',[id(900)]))[0];await role('service_role');assert.equal(await rpc('mlp_push_receipt',[todo.id,j.receipt_token]),false);assert.equal(await rpc('mlp_push_receipt',[todo.id,todo.receipt_token]),true,'original TODO ack preserved');
+ await role();await q("update mlp_private.ops_alert_jobs set status='accepted',expires_at=now()-interval '31 minutes' where id=$1",[j.id]);await role('service_role');assert.equal(await rpc('mlp_push_receipt',[j.id,j.receipt_token]),false,'expiry remains enforced');
+ for(const r of ['anon','authenticated','supabase_auth_admin']){await role(r);for(const sql of ['select public.mlp_push_receipt(null,null)','select mlp_private.todo_push_receipt(null,null)'])await assert.rejects(()=>q(sql),e=>e.code==='42501');}
+ console.log('PASS: additive migration/cron, admin-only status and transport, missing/failed/stuck backups, object presence, cron omission, no-due healthy, accepted vs displayed, grace periods, dedupe/recovery, one-use claims, receipt ordering, bounded retry/unknown, legacy receipt dispatch with namespace isolation/expiry/ACL, unchanged existing state; local stubs');
 }finally{await db.close();}
