@@ -148,8 +148,8 @@ export async function exportSnapshot({config,base,key,directory,pgDump='pg_dump'
    serverVersion:(await db.query('show server_version')).rows[0].server_version,
    publicSchemaOwner:(await db.query("select pg_get_userbyid(nspowner) owner from pg_namespace where nspname='public'")).rows[0].owner,
    tables:await inventory(db),catalog:await catalog(db),securityCatalog:await catalog(db,true),
-   roles:(await db.query("select rolname,rolbypassrls,rolinherit from pg_roles where rolname !~ '^pg_' and rolname<>'postgres' order by rolname")).rows,
-   memberships:(await db.query("select pg_get_userbyid(roleid) role,pg_get_userbyid(member) member,admin_option from pg_auth_members where pg_get_userbyid(member)<>'postgres' and pg_get_userbyid(member) !~ '^pg_' order by 1,2")).rows,
+   roles:(await db.query("select rolname,rolbypassrls,rolinherit,rolsuper,rolcreatedb,rolcreaterole,rolreplication from pg_roles where rolname !~ '^pg_' order by rolname")).rows,
+   memberships:(await db.query("select pg_get_userbyid(roleid) role,pg_get_userbyid(member) member,admin_option,inherit_option,set_option from pg_auth_members where pg_get_userbyid(member) !~ '^pg_' order by 1,2")).rows,
    extensions:(await db.query('select e.extname,e.extversion,n.nspname as schema from pg_extension e join pg_namespace n on n.oid=e.extnamespace order by extname')).rows,
    schedules:(await db.query("select to_regclass('cron.job') is not null present")).rows[0].present?(await db.query('select jobname,schedule,command,active from cron.job order by jobname')).rows:[],
    files:[],objects:[]};

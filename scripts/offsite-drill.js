@@ -42,13 +42,13 @@ async function restoreRecordedAcls(db,expected){
  return changes.length;
 }
 async function freePort(){const server=createServer();await new Promise((ok,no)=>{server.once('error',no);server.listen(0,'127.0.0.1',ok);});const port=server.address().port;await new Promise(ok=>server.close(ok));return port;}
-export async function temporaryPostgres(directory){
+export async function temporaryPostgres(directory,{adminName='postgres'}={}){
  // Non-recursive mkdir refuses any pre-existing database or directory.
  await mkdir(directory,{mode:0o700});
  const data=join(directory,'data'),password=randomBytes(32).toString('base64url'),pw=join(directory,'password');
  await writeFile(pw,password,{mode:0o600,flag:'wx'});
  const initdb=process.env.INITDB_BIN||'initdb',pgCtl=process.env.PG_CTL_BIN||'pg_ctl';
- await command(initdb,['-D',data,'-U','postgres','--pwfile='+pw,'--auth=scram-sha-256','--encoding=UTF8','--locale=C'],{timeout:60000});
+ await command(initdb,['-D',data,'-U',adminName,'--pwfile='+pw,'--auth=scram-sha-256','--encoding=UTF8','--locale=C'],{timeout:60000});
  const port=await freePort();
  const running=join(directory,'RUNNING');await writeFile(running,'Do not remove this directory before stopping its PostgreSQL process.');
  // PostgreSQL descendants can inherit pg_ctl's pipe handles on Windows. Ignore
@@ -56,20 +56,23 @@ export async function temporaryPostgres(directory){
  // Distribution builds may default Unix sockets to /var/run/postgresql, which
  // the unprivileged runner cannot write. All drill clients use loopback TCP.
  await command(pgCtl,['-D',data,'-l',join(directory,'postgres.log'),'-o',`-h 127.0.0.1 -p ${port} -c unix_socket_directories= -c max_connections=12 -c shared_buffers=32MB`,'-w','-t','60','start'],{timeout:70000,capture:false});
- return {config:{host:'127.0.0.1',port,user:'postgres',password,database:'postgres',ssl:false,connectionTimeoutMillis:30000},
+ return {config:{host:'127.0.0.1',port,user:adminName,password,database:'postgres',ssl:false,connectionTimeoutMillis:30000},
   async stop(){await command(pgCtl,['-D',data,'-w','-t','60','-m','immediate','stop'],{timeout:70000});const {unlink}=await import('node:fs/promises');await unlink(running);}};
 }
 export async function restoreDrill(directory,clusterDirectory,{validate,inspect,expectedCatalog,onReport=()=>{}}={}){
  const manifest=await verifyFiles(directory);
  if(expectedCatalog&&hash(expectedCatalog)!==manifest.catalog)throw new BackupError('untrusted_catalog_reference');
- const cluster=await temporaryPostgres(clusterDirectory);
+ if(!manifest.roles.some(r=>r.rolname==='postgres'&&typeof r.rolsuper==='boolean'))throw new BackupError('snapshot_requires_complete_role_metadata');
+ const cluster=await temporaryPostgres(clusterDirectory,{adminName:'drill_admin_'+randomBytes(6).toString('hex')});
  const db=new Client(cluster.config);
  try{
   await db.connect();
-  // Roles are non-login and non-superuser in this sandbox; original BYPASSRLS is
-  // needed to test service-role RPCs. Never import password hashes or login keys.
-  for(const r of manifest.roles)await db.query(`create role ${qi(r.rolname)} nologin nosuperuser ${r.rolbypassrls?'bypassrls':'nobypassrls'} ${r.rolinherit?'inherit':'noinherit'}`);
-  for(const r of manifest.memberships)await db.query(`grant ${qi(r.role)} to ${qi(r.member)}${r.admin_option?' with admin option':''}`);
+  // Preserve source authority, including a non-superuser source postgres role.
+  // A separate random sandbox administrator performs recovery. All imported
+  // roles remain NOLOGIN and have no source passwords; no cron/net worker runs.
+  for(const r of manifest.roles)await db.query(`create role ${qi(r.rolname)} nologin ${r.rolsuper?'superuser':'nosuperuser'} ${r.rolcreatedb?'createdb':'nocreatedb'} ${r.rolcreaterole?'createrole':'nocreaterole'} ${r.rolreplication?'replication':'noreplication'} ${r.rolbypassrls?'bypassrls':'nobypassrls'} ${r.rolinherit?'inherit':'noinherit'}`);
+  for(const r of manifest.memberships)await db.query(`grant ${qi(r.role)} to ${qi(r.member)} with admin ${r.admin_option?'true':'false'}, inherit ${r.inherit_option?'true':'false'}, set ${r.set_option?'true':'false'}`);
+  await db.query('alter database postgres owner to postgres');
   // Keep initdb's public schema and default ACLs: pg_dump can omit grants that
   // match those defaults. Drop/recreate would silently lose PUBLIC USAGE.
   await db.query(`alter schema public owner to ${qi(manifest.publicSchemaOwner)}`);
