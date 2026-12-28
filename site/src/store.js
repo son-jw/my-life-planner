@@ -151,6 +151,10 @@ export class CloudStore {
     try{return await this.api('/functions/v1/group-backups',{method:'POST',body:{...fields,action}});}
     catch(e){const messages={403:'현재 그룹장만 이 그룹의 백업을 관리할 수 있습니다.',409:'공유 일정이 변경됐습니다. 복원 미리보기를 다시 확인해 주세요.',413:'그룹 백업은 20MB까지 처리할 수 있습니다.',422:'원본 그룹 백업과 일정 한도를 확인해 주세요. 수정된 파일이나 충돌이 있는 백업은 복원할 수 없습니다.',429:'백업 생성은 1분 간격, 하루 10회까지 가능합니다.'};const error=Error(messages[e.status]||'그룹 백업 요청을 완료하지 못했습니다. 연결을 확인하고 새로고침해 주세요.');error.denied=e.status===403;throw error;}
   }
+  async operationsRequest(action){
+    try{return await this.api('/functions/v1/ops-alerts',{method:'POST',body:{action}});}
+    catch(e){const error=Error(e.status===429?'관리자 알림 테스트는 하루 1회까지 가능합니다.':e.status===409?'먼저 이 기기의 알림을 켜 주세요.':'운영 상태 요청을 완료하지 못했습니다.');error.denied=e.status===403;throw error;}
+  }
   async pushRequest(action,device_id,fields={}){
     try{return await this.api('/functions/v1/todo-push',{method:'POST',body:{action,device_id,...fields}});}
     catch{throw Error(action==='test'?'테스트 발송을 요청하지 못했습니다. 1분 후 다시 시도해 주세요.':'알림 상태를 확인하지 못했습니다. 연결과 로그인 상태를 확인한 뒤 다시 시도해 주세요.');}

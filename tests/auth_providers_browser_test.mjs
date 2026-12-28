@@ -53,6 +53,7 @@ try{
   if(u.pathname.endsWith('/mlp_check_access'))return json(true);
   if(u.pathname==='/rest/v1/mlp_backups')return json([]);
   if(u.pathname==='/functions/v1/todo-push')return json({configured:false,enabled:false});
+  if(u.pathname==='/functions/v1/ops-alerts')return route.fulfill({status:403,contentType:'application/json',body:'{"error":"administrator_required"}'});
   if(u.pathname.startsWith('/rest/v1/')){assert.equal(request.method(),'GET','OAuth cannot mutate records');const rows=records[u.pathname.split('/').at(-1)];assert.ok(rows);return json(state.user.id==='original'?rows:[]);}
   unexpected.push(u.pathname);return route.abort();
  });

@@ -13,4 +13,8 @@ test('worker caches only offline resources, displays generic pushes, sends bound
  handlers.push({data:{json:()=>({...data,receipt_url:'https://evil.test'})},waitUntil:p=>pending=p});await pending;assert.equal(requests.length,2,'invalid receipt URL cannot cause a request');
  let intercepted=false;handlers.fetch({request:{url:'https://aaaaaaaaaaaaaaaaaaaa.supabase.co/rest/v1/diary_entries',mode:'cors',method:'GET'},respondWith(){intercepted=true;}});assert.equal(intercepted,false);
  handlers.push({data:{json:()=>({})},waitUntil:p=>pending=p});await pending;assert.equal(notifications.at(-1).t,'Dayweave');assert.equal(notifications.at(-1).o.tag,'mlp-todo');
+ const ops={...data,category:'operations',receipt_url:'https://aaaaaaaaaaaaaaaaaaaa.supabase.co/functions/v1/ops-alerts'};
+ const prior=requests.length;handlers.push({data:{json:()=>ops},waitUntil:p=>pending=p});await pending;assert.equal(requests.length,prior+1);
+ handlers.notificationclick({notification:{close(){},data:ops},waitUntil:p=>pending=p});await pending;assert.equal(opened.at(-1),'https://example.test/my-life-planner/#settings');
+ handlers.push({data:{json:()=>({...ops,receipt_url:ops.receipt_url+'/evil'})},waitUntil:p=>pending=p});await pending;assert.equal(requests.length,prior+2,'unapproved suffix cannot receive capability');
 });

@@ -13,7 +13,7 @@ self.addEventListener('fetch',event=>{
 });
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 async function receipt(d){
-  if(!uuid.test(d?.job_id)||!uuid.test(d?.receipt_token)||!/^https:\/\/[a-z0-9]{20}\.supabase\.co\/functions\/v1\/todo-push$/.test(d?.receipt_url||''))return;
+  if(!uuid.test(d?.job_id)||!uuid.test(d?.receipt_token)||!/^https:\/\/[a-z0-9]{20}\.supabase\.co\/functions\/v1\/(todo-push|ops-alerts)$/.test(d?.receipt_url||''))return;
   try{await fetch(d.receipt_url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'receipt',job_id:d.job_id,receipt_token:d.receipt_token}),cache:'no-store'});}catch{}
 }
 self.addEventListener('push',event=>event.waitUntil((async()=>{
@@ -25,7 +25,7 @@ self.addEventListener('push',event=>event.waitUntil((async()=>{
 })()));
 self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil((async()=>{
   await receipt(event.notification.data);
-  const target=new URL('#tasks',BASE).href,windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+  const target=new URL(event.notification.data?.category==='operations'?'#settings':'#tasks',BASE).href,windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
   const current=windows.find(c=>{const u=new URL(c.url);return u.origin===BASE.origin&&u.pathname.startsWith(BASE.pathname);});
   if(current){await current.navigate(target);await current.focus();}else await self.clients.openWindow(target);
 })());});

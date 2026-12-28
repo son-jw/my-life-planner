@@ -36,6 +36,7 @@ jobs:
       - run: npm run test:groups
       - run: npm run test:group-backup
       - run: npm run test:auth-providers
+      - run: npm run test:operations
       - run: npm run build
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}

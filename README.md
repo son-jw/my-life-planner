@@ -6,7 +6,7 @@
 
 후속 [보안 보완 및 남은 항목](docs/SECURITY_HARDENING_2026-12-24.md): 백업/비밀정보 커밋 검사, 배포 산출물 검사, Actions 권한 축소·커밋 고정, Referrer 정책과 프레임 내 앱 실행 차단을 적용했습니다. 승인 후 운영 이메일 제공자를 OFF로 변경했고 Google 로그인·기존 계정·세션·데이터·푸시 구독 보존을 확인했습니다.
 
-현재 상태는 **2026-12-24 운영 확인** 기준이며 보안 코드 배포는 main `f119c99`에 포함됩니다. 과거 문서의 개인 1계정 제한·이메일 가입·미구현 표기는 해당 릴리스의 기록입니다. 현재 인증 정책은 [공개 Google 가입](docs/auth/07_PUBLIC_GOOGLE_SIGNUP.md)과 [공통 OAuth 기반](docs/auth/08_MULTI_PROVIDER_FOUNDATION.md)을 함께 따릅니다.
+현재 상태는 **2026-12-28 운영 점검 추가** 기준이며 보안 코드 배포는 main `f119c99`에 포함됩니다. 과거 문서의 개인 1계정 제한·이메일 가입·미구현 표기는 해당 릴리스의 기록입니다. 현재 인증 정책은 [공개 Google 가입](docs/auth/07_PUBLIC_GOOGLE_SIGNUP.md)과 [공통 OAuth 기반](docs/auth/08_MULTI_PROVIDER_FOUNDATION.md)을 함께 따릅니다.
 
 ## 제공 기능
 
@@ -21,6 +21,7 @@
 | 그룹 | 가족·친구 그룹, 1회용 초대, 멤버 관리, 공유 일정과 작성자/그룹장 권한 |
 | 백업 | 개인 JSON 내보내기·미리보기·원자적 병합 복원, 매일 개인 서버 백업, 그룹장 전용 일정 백업·복원 |
 | PWA·푸시 | Android/iPhone 홈 화면용 아이콘, 설치 manifest·서비스 워커, 한국시간 오전 8시 개인 TODO 알림 |
+| 운영 점검 | 백업·아침 푸시 결과와 예약 실행 점검, 관리자 전용 상태 화면·실패/표시 미확인 푸시 알림 |
 | 외관 | 생산성(`productivity`)·감성(`cozy`)·고양이(`cat`) 테마, 라이트·다크·시스템 모드, 계정별 로컬 저장 |
 
 ### 인증과 데이터 보호
@@ -34,7 +35,7 @@
 ### 백업과 복원
 
 - **개인 수동 백업:** 설정에서 JSON 내보내기/가져오기. 기존 `my-life-planner/v1`, 최대 10MB·10,000개 기록입니다. 현재 계정에 없는 기록만 한 트랜잭션으로 추가하고 기존 내용은 유지합니다. 전체 교체·시점 되돌리기·Auth 계정 복원은 제공하지 않습니다.
-- **개인 서버 백업:** 매일 한국시간 03:00 실행, 실패 시 03:15/30/45 재시도, 최근 성공 파일 7개 보관. 본인 전용 비공개 Storage/RLS를 사용합니다. **일반 설정 화면의 서버 백업 관리 카드는 숨겨져 있습니다.** 예약·보관·본인 접근 권한은 유지하며 운영 점검은 관리 연결에서 수행합니다.
+- **개인 서버 백업:** 매일 한국시간 03:00 실행, 실패 시 03:15/30/45 재시도, 최근 성공 파일 7개 보관. 본인 전용 비공개 Storage/RLS를 사용합니다. **일반 설정 화면의 서버 백업 관리 카드는 숨겨져 있습니다.** 예약·보관·본인 접근 권한은 유지하며 운영 집계 점검은 관리자 전용 설정 화면과 관리 연결에서 수행합니다.
 - **그룹 백업:** 별도 `dayweave/group-calendar-v1` 형식입니다. 그룹장이 수동 생성·다운로드·미리보기·복원하며 매일 03:15 자동 실행(03:20/25 재시도), 최근 스냅샷 7개 보관. 활성 일정의 최신 내용은 유지하고 삭제 일정 복구·충돌 검사를 수행합니다. 개인 복원과 동작이 다릅니다.
 - JSON에는 개인 기록 또는 공유 일정·작성자 식별자가 포함됩니다. GitHub에 올리지 말고 안전한 별도 위치에 보관하세요. 같은 프로젝트의 서버 백업은 프로젝트 전체 유실에 대비한 외부 사본을 대신하지 않습니다.
 
@@ -49,6 +50,8 @@
 실제 Android 수신과 서버 표시 응답을 확인했습니다. OS 절전·권한·네트워크·서버 중단에 따라 정각 도착은 보장되지 않습니다. 서비스 워커는 공개 오프라인 안내 자원만 캐시하며 개인 기록·인증·백업 응답은 캐시하지 않습니다. **오프라인 기록 편집·동기화는 제공하지 않습니다.**
 
 [PWA·푸시 안내](docs/PWA_PUSH_GUIDE.md) · [TODO 미리보기](docs/TODO_PREVIEW_RELEASE.md) · [브랜드·테마·PWA 계약](docs/DAYWEAVE_REBRAND.md)
+
+관리자 설정의 **운영 상태 점검**은 백업을 04시 이후, 푸시를 08시 25분 이후 확인합니다. 문제는 기존 관리자 알림 기기로 보내며 개인 기록 내용은 포함하지 않습니다. 일반 사용자에게는 표시되지 않습니다. 전체 Supabase 중단은 내부 감시만으로 통보할 수 없습니다. [동작·검증·한계](docs/OPERATIONS_MONITOR.md).
 
 ## 로컬 실행
 
@@ -89,9 +92,9 @@ export const config = Object.freeze({
 
 기존 운영 프로젝트에는 초기화 SQL이나 과거 정책을 다시 실행하지 마세요. 새 프로젝트를 구성할 때만 다음 순서를 따릅니다.
 
-1. PostgreSQL 15 이상에서 `supabase/schema.sql`을 한 번 적용하고 `supabase/migrations/`를 이름순으로 **현재 마지막 `20261224020000_oauth_provider_foundation.sql`까지** 적용합니다. pg_cron/pg_net 등 선행 조건은 기능별 운영 문서를 확인합니다.
+1. PostgreSQL 15 이상에서 `supabase/schema.sql`을 한 번 적용하고 `supabase/migrations/`를 이름순으로 **현재 마지막 `20261228003627_operations_monitor.sql`까지** 적용합니다. pg_cron/pg_net 등 선행 조건은 기능별 운영 문서를 확인합니다.
 2. Google OAuth·신규 가입을 설정하고 익명 로그인은 끕니다. Google 콘솔 callback은 Supabase가 표시하는 `/auth/v1/callback`, 앱 복귀 주소는 앱 루트입니다. 로컬 인증 시 실제 로컬 주소도 Supabase의 허용 Redirect URLs에 등록합니다.
-3. 자동 백업·푸시·그룹에는 별도 Edge Functions와 서버 endpoint/스케줄 설정이 필요합니다. **Pages 빌드는 SQL과 Edge를 배포하지 않습니다.** 기존 운영 버전은 `todo-push v3`, `family-groups v2`, `daily-backup v1`, `group-backups v1`입니다.
+3. 자동 백업·푸시·그룹에는 별도 Edge Functions와 서버 endpoint/스케줄 설정이 필요합니다. **Pages 빌드는 SQL과 Edge를 배포하지 않습니다.** 기존 운영 버전은 `todo-push v3`, `family-groups v2`, `daily-backup v1`, `group-backups v1`, `ops-alerts v1`입니다.
 4. 사용자 사이의 개인·그룹·백업 접근 경계와 미인증 차단을 검증한 후 실제 기록을 입력합니다. 카카오·네이버·계정 연결·회원 탈퇴는 별도 검증 및 활성화 대상입니다.
 
 **운영 마이그레이션 버전은 로컬 파일 시각과 다릅니다.** 예: 운영 `20261224062650_oauth_provider_foundation` ↔ 로컬 `20261224020000_oauth_provider_foundation.sql`. 이름·내용·적용 상태를 대조하고 누락분만 적용하세요. 이력 정리 없이 전체 `supabase db push`를 실행하면 중복 적용할 수 있습니다.
@@ -125,11 +128,12 @@ npm run test:push
 npm run test:groups
 npm run test:group-backup
 npm run test:auth-providers
+npm run test:operations
 npm run build
 npm run verify:build
 ```
 
-Node 단위 테스트는 현재 89개입니다. SQL 9개 실행 항목은 **임시 PGlite PostgreSQL과 Auth/Storage/네트워크 모의 환경**을 사용하며 운영 DB를 수정하지 않습니다. `test:owner`는 과거 개인 정책의 회귀 검사이고 현재 운영 정책은 공개 Google 가입입니다. 성공 결과만으로 실제 Google 동의·로그인이나 알림 전달을 증명하지 않습니다.
+Node 단위 테스트는 현재 95개입니다. SQL 10개 실행 항목은 **임시 PGlite PostgreSQL과 Auth/Storage/네트워크 모의 환경**을 사용하며 운영 DB를 수정하지 않습니다. `test:owner`는 과거 개인 정책의 회귀 검사이고 현재 운영 정책은 공개 Google 가입입니다. 성공 결과만으로 실제 Google 동의·로그인이나 알림 전달을 증명하지 않습니다.
 
 브라우저 스크립트는 `tests/*browser_test.py`와 `tests/auth_providers_browser_test.mjs`입니다. Python/Playwright 또는 JS Playwright와 Chromium이 별도로 필요합니다. JS 테스트는 빌드된 `dist/`를 사용하며 `MLP_PLAYWRIGHT_MODULE`·`MLP_CHROMIUM`으로 설치 경로를 지정할 수 있습니다. 실제 렌더링·PKCE SDK를 사용해도 외부 인증 응답은 모의입니다.
 
