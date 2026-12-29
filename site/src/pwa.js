@@ -1,3 +1,4 @@
+import {pushMinute} from './push-schedule.js';
 let registration,installPrompt;
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 export async function initializePwa(onChange=()=>{}){
@@ -58,3 +59,4 @@ export async function disablePush(cloud,{logout=false}={}){
 }
 export async function pushState(cloud){return cloud.pushRequest('status',deviceId(cloud.user.id));}
 export async function testPush(cloud){return cloud.pushRequest('test',deviceId(cloud.user.id));}
+export async function savePushTime(cloud,value){return cloud.pushRequest('schedule',deviceId(cloud.user.id),{daily_minute:pushMinute(value)});}

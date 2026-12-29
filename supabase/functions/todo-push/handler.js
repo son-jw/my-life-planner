@@ -43,12 +43,13 @@ export function createTodoPushHandler({url,publicKey,serviceKey,push,fetcher=fet
         return reply(503,{error:'delivery_unknown'});
       }
     }
-    if(!['status','register','disable','test'].includes(b?.action)||!uuid.test(b.device_id))return reply(400,{error:'invalid_request'});
+    if(!['status','register','disable','test','schedule'].includes(b?.action)||!uuid.test(b.device_id))return reply(400,{error:'invalid_request'});
+    if(b.action==='schedule'&&(!Number.isInteger(b.daily_minute)||b.daily_minute<0||b.daily_minute>1439))return reply(400,{error:'invalid_push_time'});
     const token=req.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];if(!token)return reply(401,{error:'sign_in_required'});
     try{
       const user=await api('/auth/v1/user',undefined,publicKey,token,'GET');
       if(!uuid.test(user?.id)||user.is_anonymous||!user.email_confirmed_at||await api('/rest/v1/rpc/mlp_check_access',{},publicKey,token)!==true)return reply(403,{error:'account_unavailable'});
-      const result=await rpc('mlp_push_user',{owner_id:user.id,device:b.device_id,action:b.action,sub:b.action==='register'?b.subscription:null});
+      const result=b.action==='schedule'?await rpc('mlp_push_schedule',{owner_id:user.id,device:b.device_id,minute:b.daily_minute}):await rpc('mlp_push_user',{owner_id:user.id,device:b.device_id,action:b.action,sub:b.action==='register'?b.subscription:null});
       return reply(200,result);
     }catch{return reply(400,{error:'push_request_failed'});}
   };

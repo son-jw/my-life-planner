@@ -8,6 +8,7 @@ playwright-report/
 my-life-planner-*.json
 dayweave-*.json
 /private-backups/
+/.local-recovery-*.log
 /backups/
 *.dump
 *.backup

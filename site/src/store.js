@@ -157,7 +157,7 @@ export class CloudStore {
   }
   async pushRequest(action,device_id,fields={}){
     try{return await this.api('/functions/v1/todo-push',{method:'POST',body:{action,device_id,...fields}});}
-    catch{throw Error(action==='test'?'테스트 발송을 요청하지 못했습니다. 1분 후 다시 시도해 주세요.':'알림 상태를 확인하지 못했습니다. 연결과 로그인 상태를 확인한 뒤 다시 시도해 주세요.');}
+    catch{throw Error(action==='test'?'테스트 발송을 요청하지 못했습니다. 1분 후 다시 시도해 주세요.':action==='schedule'?'알림 시간 저장 결과를 확인하지 못했습니다. 알림 상태를 새로고침한 뒤 확인해 주세요.':'알림 상태를 확인하지 못했습니다. 연결과 로그인 상태를 확인한 뒤 다시 시도해 주세요.');}
   }
   async load(){if(await this.api('/rest/v1/rpc/mlp_check_access',{method:'POST',body:{}})!==true){const error=Error('허용된 개인 계정이 아닙니다. 이메일 인증과 계정 설정을 확인해 주세요.');error.code='access_pending';throw error;}const data=blankData();await Promise.all(TABLES.map(async t=>{const rows=[];for(let offset=0;;offset+=500){const batch=await this.api(`/rest/v1/${t}?select=*&order=id.asc&offset=${offset}&limit=500`);if(!Array.isArray(batch))throw Error('잘못된 데이터 응답');rows.push(...batch);if(batch.length<500)break;}data[t]=rows;}));return data;}
   async save(t,row){assertTable(t);const {id,...fields}=row;delete fields.user_id;delete fields.created_at;delete fields.updated_at;const headers={Prefer:id?'return=representation':'return=representation,missing=default'};const r=await this.api(`/rest/v1/${t}${id?'?id=eq.'+encodeURIComponent(id):''}`,{method:id?'PATCH':'POST',body:fields,headers});if(!Array.isArray(r)||r.length!==1)throw Error('저장 대상이 없거나 권한이 없습니다.');return r[0];}

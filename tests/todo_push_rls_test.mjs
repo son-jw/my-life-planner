@@ -39,5 +39,30 @@ try{
  await q("update mlp_private.push_jobs set status='processing',expires_at=now()-interval '1 second' where id=$1",[job.id]);assert.equal((await q('select mlp_private.enqueue_todo_push() n'))[0].n,0);assert.equal((await q('select status from mlp_private.push_jobs where id=$1',[job.id]))[0].status,'unknown');
  assert.deepEqual(await q('select to_jsonb(t) r from public.tasks t order by id'),before);
  await db.exec('begin;set local role authenticated');await q("select set_config('request.jwt.claim.sub',$1,true)",[uid(7)]);const fixture=backupFixture();fixture.data.tasks[0].push_preview=true;await rpc('mlp_restore_backup',[JSON.stringify(fixture)]);assert.equal((await q("select push_preview from public.tasks where title=$1",[fixture.data.tasks[0].title]))[0].push_preview,true);await db.exec('rollback');
- console.log('PASS: private device/key/job isolation, verified user binding, provider validation, KST due-task filtering, once/day queue, claim/receipt tokens, OFF/throttle, confirmed retry vs unknown, unchanged business data; Auth/net/cron stubs');
+ await db.exec(await readFile(new URL('../supabase/migrations/20261229020000_todo_push_time.sql',import.meta.url),'utf8'));
+ await role('service_role');
+ let state=await rpc('mlp_push_user',[uid(7),uid(70),'status']);assert.equal(state.daily_minute,480);assert.equal(state.schedule_supported,false);
+ await assert.rejects(()=>rpc('mlp_push_schedule',[uid(7),uid(70),300]),/not activated/);
+ await role('postgres');await q('update mlp_private.push_configuration set custom_schedule_enabled=true');await role('service_role');
+ state=await rpc('mlp_push_schedule',[uid(7),uid(70),300]);assert.equal(state.daily_minute,300);assert.equal(state.schedule_supported,true);
+ await rpc('mlp_push_user',[uid(7),uid(70),'register',JSON.stringify(sub(7))]);assert.equal((await rpc('mlp_push_user',[uid(7),uid(70),'status'])).daily_minute,300,'reconnect preserves chosen time');
+ for(const minute of [-1,1440,null])await assert.rejects(()=>rpc('mlp_push_schedule',[uid(7),uid(70),minute]));
+ await assert.rejects(()=>rpc('mlp_push_schedule',[uid(8),uid(70),480]));
+ await assert.rejects(()=>rpc('mlp_push_schedule',[uid(9),uid(70),480]));
+ assert.equal((await rpc('mlp_push_user',[uid(7),uid(70),'status'])).daily_minute,300,'other users and invalid inputs cannot alter time');
+ assert.equal((await rpc('mlp_push_user',[uid(8),uid(70),'status'])).daily_minute,480,'foreign device time is not disclosed');
+ for(const r of ['authenticated','anon']){await role(r);for(const sql of ['select public.mlp_push_schedule(null,null,300)','select mlp_private.push_user_without_time(null,null,\'status\')','select daily_minute from mlp_private.push_devices'])await assert.rejects(()=>q(sql));}
+ await role('postgres');
+ for(const [minute,at,expected] of [[300,'04:59',false],[300,'05:00',true],[300,'05:10',true],[300,'05:11',false],[300,'08:00',false],[480,'08:00',true],[0,'00:00',true],[1439,'23:59',true],[1439,'00:00',false]]){
+  assert.equal((await q('select mlp_private.todo_push_due($1,$2::timestamptz) due',[minute,'2026-12-29T'+at+':00+09:00']))[0].due,expected);
+ }
+ const current=(await q("select extract(hour from now() at time zone 'Asia/Seoul')::int*60+extract(minute from now() at time zone 'Asia/Seoul')::int as current_minute"))[0].current_minute;
+ await role('service_role');await rpc('mlp_push_user',[uid(7),uid(177),'register',JSON.stringify(sub(177))]);
+ await rpc('mlp_push_schedule',[uid(7),uid(177),current>=11?current-11:current+11]);await role('postgres');
+ assert.equal((await q('select mlp_private.enqueue_todo_push() n'))[0].n,0,'out-of-window device is not queued');
+ await role('service_role');await rpc('mlp_push_schedule',[uid(7),uid(177),current]);await role('postgres');
+ assert.equal((await q('select mlp_private.enqueue_todo_push() n'))[0].n,1);assert.equal((await q('select mlp_private.enqueue_todo_push() n'))[0].n,0,'once/day survives per-minute calls');
+ await q("update mlp_private.push_jobs set status='failed',attempts=3 where device_id=$1 and kind='daily'",[uid(177)]);
+ assert.equal((await q('select mlp_private.enqueue_todo_push() n'))[0].n,0,'failed retry limit is preserved');
+ console.log('PASS: push isolation and preview; per-device 05:00/08:00/custom time, KST/midnight/window, owner/role validation, default/OFF gating, reconnect preservation, due queue and once/day/retry bounds; Auth/net/cron stubs');
 }finally{await db.close();}

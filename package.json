@@ -22,6 +22,9 @@
     "backup:offsite": "node scripts/offsite-backup.js backup",
     "backup:offsite:verify": "node scripts/offsite-backup.js verify",
     "backup:offsite:drill": "node scripts/offsite-backup.js drill",
+    "backup:local": "node scripts/local-recovery.js",
+    "test:local-recovery": "node scripts/local-recovery-preflight.js",
+    "test:local-push-time": "node tests/local_push_time_test.mjs",
     "test:offsite": "node tests/offsite_backup_restore_test.mjs",
     "security:check": "node scripts/security-check.js",
     "security:staged": "node scripts/security-check.js --staged",
@@ -37,6 +40,7 @@
     "@electric-sql/pglite": "0.6.3",
     "esbuild": "0.28.2",
     "pg": "8.23.1",
-    "web-push": "3.6.7"
+    "web-push": "3.6.7",
+    "yaml": "2.9.1"
   }
 }

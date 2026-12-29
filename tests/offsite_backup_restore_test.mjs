@@ -25,7 +25,7 @@ try{
  create schema net;create table net.requests(id bigserial,url text,body jsonb);create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int) returns bigint language sql as $$insert into net.requests(url,body) values(url,body) returning id$$;grant usage on schema net to service_role;grant insert,select on net.requests to service_role;grant usage on sequence net.requests_id_seq to service_role;
  create schema cron;create table cron.job(jobid bigint generated always as identity,jobname text unique,schedule text,command text,active boolean default true);create function cron.schedule(text,text,text) returns bigint language sql as $$insert into cron.job(jobname,schedule,command) values($1,$2,$3) on conflict(jobname) do update set schedule=excluded.schedule returning jobid$$;
  create table cron.job_run_details(jobid bigint,status text,start_time timestamptz,end_time timestamptz);`);
- const migrations=['202612220001_private_google_owner','20261223015555_public_google_signup','20261223041632_atomic_backup_restore','20261223052315_daily_server_backups','20261223072632_pwa_todo_push','20261223081255_todo_push_preview','20261223082403_family_group_invites','20261223084649_family_shared_calendar','20261224010734_group_calendar_backups','20261224012937_group_backup_status_isolation','20261224020000_oauth_provider_foundation','20261228003627_operations_monitor','20261228014012_ops_receipt_compatibility','20261228015829_operations_test_quota'];
+ const migrations=['202612220001_private_google_owner','20261223015555_public_google_signup','20261223041632_atomic_backup_restore','20261223052315_daily_server_backups','20261223072632_pwa_todo_push','20261223081255_todo_push_preview','20261223082403_family_group_invites','20261223084649_family_shared_calendar','20261224010734_group_calendar_backups','20261224012937_group_backup_status_isolation','20261224020000_oauth_provider_foundation','20261228003627_operations_monitor','20261228014012_ops_receipt_compatibility','20261228015829_operations_test_quota','20261229020000_todo_push_time','20261229020500_ops_custom_push_time'];
  for(const n of migrations){await db.query(await readFile(new URL('../supabase/migrations/'+n+'.sql',import.meta.url),'utf8'));await db.query('insert into supabase_migrations.schema_migrations values($1)',[n]);}
  for(const n of [7,8,9]){
   await db.query("insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values($1,$2,now(),'{\"provider\":\"google\"}')",[id(n),`offsite${n}@example.test`]);
@@ -61,6 +61,7 @@ try{
  const restored=join(work.path,'restored');assert.equal(await verifyUploadedSnapshot(snapshot,restored,options,manifest.id,true),'latest_snapshot_download_verified');
  assert.deepEqual(await readFile(join(restored,manifest.objects[0].path)),payload,'actual Storage bytes restored');
  let checks=0;
+ const readonly=await restoreFiles(snapshot,join(work.path,'readonly-restored'),{...options,readOnly:true});assert.equal(readonly.id,manifest.id);checks++;
  await restoreDrill(restored,join(work.path,'recovered'),{inspect:async recovered=>{
   const actual=await catalog(recovered,true);
   for(const key of Object.keys(catalogData))for(let i=0;i<Math.max(actual[key].length,catalogData[key].length);i++){

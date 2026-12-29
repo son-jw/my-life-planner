@@ -10,7 +10,7 @@ import {BackupError,command,pgEnvironment,inventory,catalog,normalizedCatalog,ve
 const qi=s=>'"'+s.replaceAll('"','""')+'"';
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const same=(a,b)=>hash(normalizedCatalog(a))===hash(normalizedCatalog(b));
-async function restoreRecordedAcls(db,expected,onReport){
+export async function restoreRecordedAcls(db,expected,onReport=()=>{}){
  const actual=normalizedCatalog(await catalog(db,true)),changes=[];
  expected=normalizedCatalog(expected);
  for(const section of Object.keys(expected)){

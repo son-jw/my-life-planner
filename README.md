@@ -10,6 +10,8 @@
 
 ## 제공 기능
 
+12/29 후속: [로컬 복구·실제 Google/PC 푸시 검증](docs/LOCAL_DOCKER_RECOVERY.md)을 완료했습니다. [기기별 알림 시간 선택](docs/PUSH_TIME_SETTINGS.md)은 기본 08:00, 05:00 또는 원하는 시각으로 구현·검증했으며 **운영 미적용**입니다. 기존 운영 예약과 외부 자동 예약 OFF를 유지합니다.
+
 | 영역 | 기능과 범위 |
 | --- | --- |
 | 계정 | 누구나 Google로 자동 가입·로그인, PKCE 복귀, 세션 갱신·복원·로그아웃, 개인 기기 로그인 유지 선택 |
@@ -41,7 +43,7 @@
 
 [개인 복원](docs/BACKUP_RESTORE.md) · [자동 백업 운영](docs/AUTOMATIC_BACKUPS.md) · [그룹 백업](docs/GROUP_BACKUPS.md)
 
-외부 암호화 백업 실행기와 격리 복구 검증도 준비했습니다. DB/Auth·그룹 권한·Storage 파일을 별도 restic 저장소에 보관하는 **관리자 전용 운영 도구**이며 기존 앱 백업과 분리됩니다. B2에서 최초 실제 운영 백업·다운로드·복호화·파일 무결성 검증을 완료했고 외부 예약은 비활성입니다. 새 Supabase에 전체 복원하는 검증은 아직입니다. [운영 반영 기록](docs/EXTERNAL_BACKUP_RELEASE.md) · [준비 항목·실행·복구 범위](docs/EXTERNAL_BACKUP_RECOVERY.md).
+외부 암호화 백업은 DB/Auth·그룹 권한·Storage 파일을 별도 restic 저장소에 보관하는 **관리자 전용 운영 도구**이며 기존 앱 백업과 분리됩니다. B2 실제 백업과 격리 DB 복원(63개 테이블·접근24검사)을 완료했고, 별도 로컬 Docker에서 Storage12개 파일의 API 재적재/다운로드와 사용자별 HTTP 격리를 검증했습니다. 실제 기존 Google 계정 UUID·세션 갱신·다운로드 권한과 새 PC 푸시 발송·표시·클릭(2/2/2)을 확인했으며 외부 예약은 비활성입니다. [운영 기록](docs/EXTERNAL_BACKUP_RELEASE.md) · [격리 DB 복원](docs/EXTERNAL_RESTORE_DRILL.md) · [로컬 Docker 서비스 복원](docs/LOCAL_DOCKER_RECOVERY.md).
 
 선택 저장소는 **Backblaze B2**입니다. 매일 암호화 백업/구조 검사와 매월 1일 최신 사본 다운로드 검증으로 외부 전송을 줄입니다. 무료 사용량은 계정 전체 기준이며 무조건 무료를 보장하지 않습니다. [가입·버킷·Secrets 준비](docs/BACKBLAZE_B2_SETUP.md).
 
@@ -139,7 +141,7 @@ npm run build
 npm run verify:build
 ```
 
-Node 단위 테스트는 현재 101개입니다. SQL 10개 실행 항목은 **임시 PGlite PostgreSQL과 Auth/Storage/네트워크 모의 환경**을 사용하며 운영 DB를 수정하지 않습니다. `test:owner`는 과거 개인 정책의 회귀 검사이고 현재 운영 정책은 공개 Google 가입입니다. 성공 결과만으로 실제 Google 동의·로그인이나 알림 전달을 증명하지 않습니다.
+Node 단위 테스트는 현재 121개입니다. SQL 10개 실행 항목은 **임시 PGlite PostgreSQL과 Auth/Storage/네트워크 모의 환경**을 사용하며 운영 DB를 수정하지 않습니다. `test:owner`는 과거 개인 정책의 회귀 검사이고 현재 운영 정책은 공개 Google 가입입니다. 성공 결과만으로 실제 Google 동의·로그인이나 알림 전달을 증명하지 않습니다.
 
 브라우저 스크립트는 `tests/*browser_test.py`와 `tests/auth_providers_browser_test.mjs`입니다. Python/Playwright 또는 JS Playwright와 Chromium이 별도로 필요합니다. JS 테스트는 빌드된 `dist/`를 사용하며 `MLP_PLAYWRIGHT_MODULE`·`MLP_CHROMIUM`으로 설치 경로를 지정할 수 있습니다. 실제 렌더링·PKCE SDK를 사용해도 외부 인증 응답은 모의입니다.
 
@@ -161,6 +163,6 @@ docs/                   사용자·배포·설계·릴리스·보안 기록
 
 공식 Supabase Auth SDK는 고정 버전으로 로컬 번들링합니다. 브라우저 → Auth/PostgREST/RLS 경계와 서버 역할 전용 Edge/RPC 경계를 유지합니다. [구조·확장 설계](docs/ARCHITECTURE.md)를 참고하세요.
 
-현재 미제공 기능은 채팅, 사진 업로드, 가계부·자산, 커리어·이력서·AI, 계층형 목표/프로젝트, 자동 반복·이월, 자유 스티커 배치, 주·연간 회고 작성, 계정 간 데이터 병합·연결 해제, 외부 자동 백업·시점 복원, 오프라인 동기화입니다. 대량 데이터 전체 로딩 성능과 개인 기록의 다중 기기 동시 편집 충돌 처리도 추가 과제입니다.
+현재 미제공 기능은 채팅, 사진 업로드, 가계부·자산, 커리어·이력서·AI, 계층형 목표/프로젝트, 자동 반복·이월, 자유 스티커 배치, 주·연간 회고 작성, 계정 간 데이터 병합·연결 해제, 시점 복원, 오프라인 동기화입니다. 외부 백업 자동 예약은 구현되어 있지만 운영 활성화 전입니다. 대량 데이터 전체 로딩 성능과 개인 기록의 다중 기기 동시 편집 충돌 처리도 추가 과제입니다.
 
 프로젝트 중지·할당량·장애 동안 예약 백업과 알림은 멈출 수 있습니다. 장기 보존·상시 가동을 보장하지 않으며 중요한 JSON 사본은 외부에도 보관하세요. RLS·CSP·입력 검증과 이번 점검은 전문 침투 테스트나 모든 경로의 안전성 보장을 대신하지 않습니다.

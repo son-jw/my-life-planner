@@ -7,7 +7,8 @@ import {allowTopLevelApp} from './security.js';
 import {mountOperations} from './operations.js';
 import {notificationLaunch,listenNotificationRoutes} from './notification-navigation.js';
 import {parseBackup,makeBackup,planRestore,TABLE_LABELS,MAX_BACKUP_BYTES} from './backup.js';
-import {initializePwa,installationStatus,installPwa,updatePwa,pushSupported,enablePush,disablePush,pushState,testPush} from './pwa.js';
+import {initializePwa,installationStatus,installPwa,updatePwa,pushSupported,enablePush,disablePush,pushState,testPush,savePushTime} from './pwa.js';
+import {pushTime} from './push-schedule.js';
 import {rememberDevice} from './session-storage.js';
 import {MOODS,iso,parseDate,addDays,shiftMonth,daysBetween,dday,monthGrid,weekGrid,progress,sortTasks,esc,safeMood,blankData,validateConfig} from './core.js';
 if(!allowTopLevelApp(window,document))throw Error('Embedded Dayweave execution blocked');
@@ -136,7 +137,7 @@ function settings(){return heading('MAKE IT YOURS','설정','나의 데이터와
   +appearanceSettings()
   +panel('데이터 백업',`<p class="muted">JSON 백업을 내려받거나 가져올 수 있습니다. 복원은 현재 계정에 없는 기록만 추가하며 기존 기록은 덮어쓰지 않습니다. 파일에는 개인 기록이 포함되므로 안전하게 보관하세요.</p>${button('JSON 내보내기','export','','primary')}${button('백업 JSON 가져오기','import-backup')}<input id="backup-file" type="file" accept=".json,application/json" aria-label="복원할 JSON 백업" hidden><p class="fine">Dayweave · 기존 v1 JSON 호환 · 최대 10MB / 10,000개 기록</p>${store.mode==='demo'?button('체험 데이터 초기화','reset-demo','','danger'):''}`)
   +panel('앱 설치',`<div id="pwa-install">${installMarkup()}</div>`)
-  +panel('아침 TODO 알림',`<p class="muted">매일 한국시간 오전 8시에 오늘 및 기한 지난 미완료 할 일이 있을 때 이 기기로 알림을 보냅니다. 기한 없는 할 일·일기 본문은 포함하지 않습니다. TODO별 미리보기 ON 항목만 제목과 메모 일부를 표시합니다. OFF 항목은 내용을 숨깁니다.</p>${store.mode==='demo'?'<p>Google 로그인 후 이 기기의 알림을 연결할 수 있습니다.</p>':`<div id="push-state" aria-live="polite">${pushMarkup()}</div>`}<p class="fine">통신·절전·방해 금지 설정에 따라 수신이 늦어질 수 있습니다. Supabase 프로젝트가 중지되면 발송도 중단됩니다.</p>`)
+  +panel('매일 TODO 알림',`<p class="muted">한국시간으로 선택한 시각에 하루 한 번, 오늘 및 기한 지난 미완료 할 일이 있을 때 이 기기로 알림을 보냅니다. 기본값은 오전 8시이며 오전 5시처럼 출발 시간에 맞출 수 있습니다. 기한 없는 할 일·일기 본문은 포함하지 않습니다. TODO별 미리보기 ON 항목만 제목과 메모 일부를 표시합니다. OFF 항목은 내용을 숨깁니다.</p>${store.mode==='demo'?'<p>Google 로그인 후 이 기기의 알림을 연결할 수 있습니다.</p>':`<div id="push-state" aria-live="polite">${pushMarkup()}</div>`}<p class="fine">통신·절전·방해 금지 설정에 따라 수신이 늦어질 수 있습니다. Supabase 프로젝트가 중지되면 발송도 중단됩니다.</p>`)
   +googleAccountPanel()
   +(store.mode==='cloud'?'<section id="operations-panel" class="panel" hidden aria-live="polite"></section>':'')
   +accountDeletionPanel()
@@ -223,7 +224,9 @@ function pushMarkup(){
   if(pushUi.error)return `<p class="notice" role="alert">${h(pushUi.error)}</p>${button('알림 상태 새로고침','push-refresh')}`;
   if(!d?.configured)return `<p class="notice">푸시 서버를 준비 중입니다.</p>${button('알림 상태 새로고침','push-refresh')}`;
   const state={registered:'기기 연결됨',disabled:'수신 해제',accepted:'발송 서비스 접수 · 기기 표시 확인 대기',displayed:'기기 알림 표시 확인',failed:'발송 실패',unknown:'발송 결과 확인 불가',expired:'구독 만료 · 다시 연결 필요'}[d.last_result]||'미연결';
-  return `<p><b>이 기기: ${d.enabled?'수신 ON':'수신 OFF'}</b> · ${h(state)}</p><p class="fine">마지막 발송 접수: ${h(time(d.last_sent_at))}<br>마지막 기기 표시 응답: ${h(time(d.last_displayed_at))} (한국시간)</p>${button(d.enabled?'알림 연결 다시 확인':'이 기기 알림 켜기','push-enable','','primary')}${d.enabled?button('알림 끄기','push-disable')+button('테스트 알림 보내기','push-test'):''}${button('알림 상태 새로고침','push-refresh')}<p class="fine">테스트는 1분에 한 번, 하루 5회까지 가능합니다. 표시 확인은 기기의 알림 표시 API 응답이며 실제 읽음 여부와는 다릅니다.</p>`;
+  const scheduled=pushTime(d.daily_minute??480);
+  const schedule=d.schedule_supported?`<div class="form-grid">${label('이 기기의 알림 시간 (한국시간)',input('push_time',scheduled,'time','id="push-time" required step="60"'))}</div>${button('알림 시간 저장','push-time-save')}<p class="fine">00:00~23:59 중 선택하세요. 예: 새벽 출발은 05:00, 아침 출발은 08:00. 변경해도 오늘 이미 받은 알림은 다시 보내지 않습니다.</p>`:'<p class="fine">시간 선택 기능은 준비 중입니다. 현재 알림 시간은 기존 설정을 유지합니다.</p>';
+  return `<p><b>이 기기: ${d.enabled?'수신 ON':'수신 OFF'}</b> · ${h(state)}</p><p>매일 ${h(scheduled)} (한국시간)</p>${d.enabled?schedule:''}<p class="fine">마지막 발송 접수: ${h(time(d.last_sent_at))}<br>마지막 기기 표시 응답: ${h(time(d.last_displayed_at))} (한국시간)</p>${button(d.enabled?'알림 연결 다시 확인':'이 기기 알림 켜기','push-enable','','primary')}${d.enabled?button('알림 끄기','push-disable')+button('테스트 알림 보내기','push-test'):''}${button('알림 상태 새로고침','push-refresh')}<p class="fine">테스트는 1분에 한 번, 하루 5회까지 가능합니다. 표시 확인은 기기의 알림 표시 API 응답이며 실제 읽음 여부와는 다릅니다.</p>`;
 }
 function updatePwaWidgets(){const el=document.querySelector('#pwa-install');if(el)el.innerHTML=installMarkup();}
 let pushPollBudget=0;
@@ -239,12 +242,13 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-action]');if(!b||busy)return;const a=b.dataset.action;
   if(a==='install-pwa'){await installPwa();updatePwaWidgets();return;}
   if(a==='update-pwa'){if(canLeave())updatePwa();return;}
-  if(!['push-enable','push-disable','push-test','push-refresh'].includes(a)||store?.mode!=='cloud')return;
+  if(!['push-enable','push-disable','push-test','push-refresh','push-time-save'].includes(a)||store?.mode!=='cloud')return;
   if(a==='push-refresh'){await refreshPush();return;}
   const current=store;busy=true;b.disabled=true;
   try{
     if(a==='push-enable'){await enablePush(current);notify('이 기기의 아침 알림을 연결했습니다. 테스트 알림으로 수신을 확인해 주세요.');}
     else if(a==='push-disable'){await disablePush(current);notify('이 기기 알림을 해제했습니다.');}
+    else if(a==='push-time-save'){await savePushTime(current,document.querySelector('#push-time')?.value);notify('이 기기의 알림 시간을 저장했습니다.');}
     else{await testPush(current);pushPollBudget=12;notify('테스트 발송을 요청했습니다. 휴대폰 알림을 확인해 주세요.');}
     if(store===current)await refreshPush();
   }catch(error){notify(error.message,true);}finally{busy=false;if(b.isConnected)b.disabled=false;}

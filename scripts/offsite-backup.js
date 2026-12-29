@@ -242,12 +242,13 @@ export async function verifyUploadedSnapshot(snapshot,directory,options,expected
 export async function restoreFiles(snapshot,target,options){
  if(!/^[a-f0-9]{8,64}$/.test(snapshot))fail('explicit_snapshot_id_required');
  const {bin,env}=options;
- const snapshots=JSON.parse(await command(bin,['snapshots',snapshot,'--json'],{env}));
+ const flags=options.readOnly?['--no-lock']:[];
+ const snapshots=JSON.parse(await command(bin,[...flags,'snapshots',snapshot,'--json'],{env}));
  if(snapshots.length!==1||!snapshots[0].tags?.includes('dayweave-offsite')||snapshots[0].paths?.length!==1)fail('unexpected_repository_snapshot');
  await mkdir(target,{recursive:false,mode:0o700});
  // Restic stores Windows drive roots as /C/... inside the snapshot tree.
  const treePath=snapshots[0].paths[0].replaceAll('\\','/').replace(/^([A-Za-z]):/,'/$1');
- await command(bin,['restore',`${snapshot}:${treePath}`,'--target',target,'--verify'],{env});
+ await command(bin,[...flags,'restore',`${snapshot}:${treePath}`,'--target',target,'--verify'],{env});
  return verifyFiles(target);
 }
 

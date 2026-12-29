@@ -1,6 +1,6 @@
 import {esc} from './core.js';
 import {ensureOperationsWorker} from './pwa.js';
-const kinds={personal_backup:'개인 백업',group_backup:'그룹 일정 백업',morning_push:'오전 8시 TODO 푸시',test:'운영 알림 테스트'};
+const kinds={personal_backup:'개인 백업',group_backup:'그룹 일정 백업',morning_push:'매일 TODO 푸시',test:'운영 알림 테스트'};
 const states={ok:'정상',warning:'확인 필요',failed:'실패',queued:'발송 대기',processing:'발송 중',accepted:'푸시 서버 접수',displayed:'기기 표시 확인',unknown:'발송 결과 불명',expired:'구독 만료',skipped:'발송 제외'};
 const count=n=>Number.isSafeInteger(n)&&n>=0?String(n):'—';
 const day=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')?d:'—';
