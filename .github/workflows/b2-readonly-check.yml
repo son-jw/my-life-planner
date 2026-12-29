@@ -1,0 +1,55 @@
+name: Manual read-only B2 authentication and structure check
+on:
+  workflow_dispatch:
+    inputs:
+      no_other_writers:
+        description: '다른 백업·삭제·보관 정리 작업이 없음을 확인했습니다'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: external-backup
+  cancel-in-progress: false
+jobs:
+  readonly:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.no_other_writers == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: external-backup
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Check source and synthetic read-only guards without secrets
+        run: |
+          npm ci --ignore-scripts
+          npm run security:check
+          node --test tests/b2-readonly.test.js
+      - name: Prepare verified read-only tools without secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v aws > /dev/null
+          aws --version 2>&1 | grep -q '^aws-cli/2\.'
+          curl --fail --silent --show-error --location https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_amd64.bz2 -o "$RUNNER_TEMP/b2-restic.bz2"
+          echo '0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7  '"$RUNNER_TEMP/b2-restic.bz2" | sha256sum --check --status
+          bunzip2 "$RUNNER_TEMP/b2-restic.bz2"
+          chmod 700 "$RUNNER_TEMP/b2-restic"
+          echo "AWS_CLI_BIN=$(command -v aws)" >> "$GITHUB_ENV"
+          echo "RESTIC_BIN=$RUNNER_TEMP/b2-restic" >> "$GITHUB_ENV"
+      - name: Read API and restic metadata then check structure (raw output suppressed)
+        env:
+          B2_READONLY_CONFIRM_NO_WRITERS: ${{ inputs.no_other_writers }}
+          EXTERNAL_BACKUPS_ENABLED: ${{ vars.EXTERNAL_BACKUPS_ENABLED || 'false' }}
+          RESTIC_REPOSITORY: ${{ secrets.RESTIC_REPOSITORY }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.OFFSITE_REGION }}
+        run: node scripts/b2-readonly-check.js
+      # No schedule, repository writes, full data scan, database/Docker, artifacts or caches.
