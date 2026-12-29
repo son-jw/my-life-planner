@@ -31,7 +31,7 @@ try{
   await db.query("insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values($1,$2,now(),'{\"provider\":\"google\"}')",[id(n),`offsite${n}@example.test`]);
   await db.query("insert into auth.identities(id,user_id,provider,identity_data) values($1,$1,'google',$2)",[id(n),{email:`offsite${n}@example.test`,email_verified:true}]);
   await db.query("set role authenticated");await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id(n)]);
-  await db.query("insert into public.tasks(title) values('synthetic private task')");await db.query("insert into public.diary_entries(entry_date,body) values(current_date,'synthetic private diary')");await db.query('reset role');
+  await db.query("insert into public.tasks(title,due_date,reminder_minute) values('synthetic private task',current_date,$1)",[n===7?300:n===8?1020:null]);await db.query("insert into public.diary_entries(entry_date,body) values(current_date,'synthetic private diary')");await db.query('reset role');
  }
  await db.query("insert into mlp_private.site_owner(singleton,google_email,user_id) values(true,'offsite7@example.test',$1)",[id(7)]);
  await db.query('set role service_role');
@@ -45,6 +45,9 @@ try{
  await db.query("insert into storage.objects(bucket_id,name,metadata) values('mlp-daily-backups',$1,$2)",[path,{size:payload.length,eTag:'fixture-etag'}]);
  await db.query("insert into public.mlp_backups(user_id,backup_day,status,object_path,byte_size) values($1,current_date,'complete',$2,$3)",[id(7),path,payload.length]);
  await db.query("insert into mlp_private.push_devices(id,user_id,subscription,endpoint) values($1,$2,$3,'https://fcm.googleapis.com/fcm/send/fixture-offsite')",[id(70),id(7),{endpoint:'https://fcm.googleapis.com/fcm/send/fixture-offsite',keys:{p256dh:'A'.repeat(87),auth:'B'.repeat(22)}}]);
+ // Store distinct daily slots plus the legacy default without invoking any queue or sender.
+ for(const minute of [300,1020])await db.query("insert into mlp_private.push_jobs(device_id,kind,schedule_minute) values($1,'daily',$2)",[id(70),minute]);
+ await db.query("insert into mlp_private.push_jobs(device_id,kind) values($1,'daily')",[id(70)]);
  const before=await inventory(db),permissions=await catalog(db),catalogData=await catalog(db,true);
  let missing=false;
  server=createServer((req,res)=>{
@@ -84,6 +87,9 @@ try{
   assert.equal((await recovered.query("select public.mlp_family_calendar($1,'list',$2,null,null,$3) r",[id(8),gid,{from:'2027-01-01',to:'2027-01-31'}])).rows[0].r.events.length,1);
   await assert.rejects(recovered.query("select public.mlp_family_calendar($1,'list',$2,null,null,$3)",[id(9),gid,{from:'2027-01-01',to:'2027-01-31'}]),e=>e.code==='42501');checks++;
   await recovered.query('reset role');assert.equal((await recovered.query('select count(*)::int n from mlp_private.push_devices')).rows[0].n,1);checks++;
+  assert.deepEqual((await recovered.query('select user_id,due_date::text,reminder_minute from public.tasks order by user_id')).rows,(await db.query('select user_id,due_date::text,reminder_minute from public.tasks order by user_id')).rows);checks++;
+  assert.deepEqual((await recovered.query('select schedule_minute from mlp_private.push_jobs order by schedule_minute')).rows,[{schedule_minute:300},{schedule_minute:480},{schedule_minute:1020}]);checks++;
+  await assert.rejects(recovered.query("insert into mlp_private.push_jobs(device_id,kind,schedule_minute) values($1,'daily',300)",[id(70)]),e=>e.code==='23505'&&e.constraint==='push_daily_slot_once');checks++;
   const safePermissions=await catalog(recovered);
   await recovered.query('begin;grant select on public.diary_entries to anon');
   assert.notEqual(await catalog(recovered),safePermissions,'real new grants are detected despite normalization of equivalent default ACLs');
@@ -96,7 +102,7 @@ try{
  await assert.rejects(command(options.bin,['cat','config'],{env:{...options.env,RESTIC_PASSWORD:'wrong-fixture-password-not-secret'}}),/repository_password_incorrect/);checks++;
  await writeFile(join(restored,'database.dump'),'tampered');await assert.rejects(verifyFiles(restored),/backup_integrity_failed/);checks++;
  assert.deepEqual(await inventory(db),before,'source data unchanged');assert.equal(await catalog(db),permissions,'source permissions unchanged');checks++;
- console.log(`PASS: native PostgreSQL dump/restore, encrypted restic backup/check/restore, Storage bytes, UUID/RLS/group-owner permissions; ${checks} recovery checks; ${manifest.tables.length} table fingerprints matched. Synthetic fixtures only.`);
+ console.log(`PASS: native PostgreSQL dump/restore, encrypted restic backup/check/restore, Storage bytes, UUID/RLS/group-owner permissions, task reminder values and daily slots/default/uniqueness; ${checks} recovery checks; ${manifest.tables.length} table fingerprints matched. Synthetic fixtures only.`);
 }catch(e){console.error('FAIL: isolated offsite fixture drill: '+(e.code||'assertion_failed')+(e.tool?' ('+e.tool+')':'')+'; private details suppressed');if(process.env.OFFSITE_FIXTURE_DEBUG==='true')console.error(e.diagnostic||e.stack);process.exitCode=1;}
 finally{
  if(server)await new Promise(ok=>server.close(ok));if(db)await db.end().catch(()=>{});if(source)await source.stop();await work.cleanup();
