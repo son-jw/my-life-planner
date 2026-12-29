@@ -25,6 +25,7 @@
     "backup:local": "node scripts/local-recovery.js",
     "test:local-recovery": "node scripts/local-recovery-preflight.js",
     "test:local-push-time": "node tests/local_push_time_test.mjs",
+    "test:local-task-time": "node tests/local_task_time_test.mjs",
     "test:offsite": "node tests/offsite_backup_restore_test.mjs",
     "security:check": "node scripts/security-check.js",
     "security:staged": "node scripts/security-check.js --staged",

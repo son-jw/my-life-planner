@@ -27,12 +27,13 @@ export function createTodoPushHandler({url,publicKey,serviceKey,push,fetcher=fet
           if(!j.keys?.publicKey){const keys=push.generateVAPIDKeys();await rpc('mlp_push_keys',{pub:keys.publicKey,priv:keys.privateKey});}
           await rpc('mlp_push_finish',{...args,result:'accepted'});return reply(200,{configured:true});
         }
-        const payload=JSON.stringify({title:j.kind==='test'?'Dayweave 테스트 알림':'Dayweave 아침 TODO',
+        const slot=Number.isInteger(j.schedule_minute)?j.schedule_minute:480;
+        const payload=JSON.stringify({title:j.kind==='test'?'Dayweave 테스트 알림':'Dayweave 할 일 알림',
           body:j.preview_body||(j.kind==='test'?'푸시가 연결되었습니다. 눌러서 할 일을 확인하세요.':'오늘 확인할 할 일이 있습니다. 눌러서 확인하세요.'),
-          tag:j.kind==='test'?'mlp-test-'+b.job_id:'mlp-todo-'+j.day,job_id:b.job_id,receipt_token:j.receipt_token,
+          tag:j.kind==='test'?'mlp-test-'+b.job_id:'mlp-todo-'+j.day+'-'+slot,job_id:b.job_id,receipt_token:j.receipt_token,
           receipt_url:url+'/functions/v1/todo-push'});
         // Established library handles VAPID and payload encryption; transport is Web fetch.
-        const details=push.generateRequestDetails(j.subscription,payload,{vapidDetails:{subject:'https://son-jw.github.io/my-life-planner/',...j.keys},TTL:600,urgency:'normal',topic:j.kind==='test'?'mlp-test':'mlp-todo-'+j.day});
+        const details=push.generateRequestDetails(j.subscription,payload,{vapidDetails:{subject:'https://son-jw.github.io/my-life-planner/',...j.keys},TTL:600,urgency:'normal',topic:j.kind==='test'?'mlp-test':'mlp-todo-'+j.day+'-'+slot});
         const endpoint=new URL(details.endpoint);
         if(endpoint.protocol!=='https:'||endpoint.port||endpoint.username||endpoint.password||!(/^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/.test(endpoint.hostname)))throw Error('invalid_provider');
         const response=await fetcher(details.endpoint,{method:details.method,headers:details.headers,body:new Uint8Array(details.body),redirect:'error',signal:AbortSignal.timeout(15000)});

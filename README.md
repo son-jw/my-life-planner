@@ -8,6 +8,8 @@
 
 현재 상태는 **2026-12-28 운영 점검 추가** 기준이며 보안 코드 배포는 main `f119c99`에 포함됩니다. 과거 문서의 개인 1계정 제한·이메일 가입·미구현 표기는 해당 릴리스의 기록입니다. 현재 인증 정책은 [공개 Google 가입](docs/auth/07_PUBLIC_GOOGLE_SIGNUP.md)과 [공통 OAuth 기반](docs/auth/08_MULTI_PROVIDER_FOUNDATION.md)을 함께 따릅니다.
 
+할 일 작성·수정의 선택 알림 시각을 우선하고, 미지정이면 설정의 기본 시간(설정도 비우면 08:00)을 사용합니다. [할 일별 알림 안내](docs/TASK_REMINDER_TIMES.md).
+
 ## 제공 기능
 
 12/29 후속: [로컬 복구·실제 Google/PC 푸시 검증](docs/LOCAL_DOCKER_RECOVERY.md)을 완료했습니다. [기기별 알림 시간 선택](docs/PUSH_TIME_SETTINGS.md)을 운영에 적용했습니다. 기본 08:00, 05:00 또는 원하는 시각을 지정할 수 있습니다. 기존 데이터·구독·백업 예약과 외부 자동 예약 OFF를 유지합니다. [운영 반영 기록](docs/PUSH_TIME_RELEASE.md).
@@ -141,7 +143,7 @@ npm run build
 npm run verify:build
 ```
 
-Node 단위 테스트는 현재 121개입니다. SQL 10개 실행 항목은 **임시 PGlite PostgreSQL과 Auth/Storage/네트워크 모의 환경**을 사용하며 운영 DB를 수정하지 않습니다. `test:owner`는 과거 개인 정책의 회귀 검사이고 현재 운영 정책은 공개 Google 가입입니다. 성공 결과만으로 실제 Google 동의·로그인이나 알림 전달을 증명하지 않습니다.
+Node 단위 테스트는 현재 124개입니다. SQL 10개 실행 항목은 **임시 PGlite PostgreSQL과 Auth/Storage/네트워크 모의 환경**을 사용하며 운영 DB를 수정하지 않습니다. `test:owner`는 과거 개인 정책의 회귀 검사이고 현재 운영 정책은 공개 Google 가입입니다. 성공 결과만으로 실제 Google 동의·로그인이나 알림 전달을 증명하지 않습니다.
 
 브라우저 스크립트는 `tests/*browser_test.py`와 `tests/auth_providers_browser_test.mjs`입니다. Python/Playwright 또는 JS Playwright와 Chromium이 별도로 필요합니다. JS 테스트는 빌드된 `dist/`를 사용하며 `MLP_PLAYWRIGHT_MODULE`·`MLP_CHROMIUM`으로 설치 경로를 지정할 수 있습니다. 실제 렌더링·PKCE SDK를 사용해도 외부 인증 응답은 모의입니다.
 

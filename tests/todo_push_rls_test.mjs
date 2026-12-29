@@ -66,5 +66,29 @@ try{
  assert.equal((await q('select mlp_private.enqueue_todo_push() n'))[0].n,0,'failed retry limit is preserved');
  await q("insert into mlp_private.push_jobs(id,device_id,kind,job_day,status,created_at) values($1,$2,'test',current_date-40,'displayed',now()-interval '40 days')",[uid(178),uid(177)]);
  await q('select mlp_private.enqueue_todo_push()');assert.equal((await q('select count(*)::int n from mlp_private.push_jobs where id=$1',[uid(178)]))[0].n,1,'dispatcher retains old delivery history');
- console.log('PASS: push isolation, time/owner validation, KST/midnight/window, reconnect, once/day/retry bounds and retained history; Auth/net/cron stubs');
+ await db.exec(await readFile(new URL('../supabase/migrations/20261229024139_task_reminder_times.sql',import.meta.url),'utf8'));
+ await q("create or replace function mlp_private.todo_push_due(minute integer,at_time timestamptz) returns boolean language sql immutable security invoker set search_path='' as $$select minute between 480 and 485$$");
+ await role('service_role');await rpc('mlp_push_user',[uid(7),uid(777),'register',JSON.stringify(sub(777))]);await role('postgres');
+ await q("insert into public.tasks(id,user_id,title,due_date,reminder_minute,push_preview) values($1,$2,'ONLY_SLOT_485',current_date,485,true),($3,$4,'FOREIGN_SLOT_485',current_date,485,true)",[uid(801),uid(7),uid(802),uid(8)]);
+ await assert.rejects(()=>q("insert into public.tasks(user_id,title,reminder_minute) values($1,'Invalid undated',300)",[uid(7)]));
+ await assert.rejects(()=>q("update public.tasks set reminder_minute=1440 where id=$1",[uid(801)]));
+ await q('select mlp_private.enqueue_todo_push()');
+ const slots=await q("select * from mlp_private.push_jobs where device_id=$1 and kind='daily' order by schedule_minute",[uid(777)]);
+ assert.deepEqual(slots.map(j=>j.schedule_minute),[480,485],'default and explicit-time batches are separate');
+ const countBefore=(await q('select count(*)::int n from mlp_private.push_jobs'))[0].n;await q('select mlp_private.enqueue_todo_push()');assert.equal((await q('select count(*)::int n from mlp_private.push_jobs'))[0].n,countBefore,'repeated scheduler calls cannot duplicate slots');
+ await role('service_role');
+ const at480=await rpc('mlp_push_claim',[slots[0].id,slots[0].token]);assert.ok(!at480.preview_body.includes('ONLY_SLOT_485'));assert.ok(!at480.preview_body.includes('FOREIGN'));
+ const at485=await rpc('mlp_push_claim',[slots[1].id,slots[1].token]);assert.ok(at485.preview_body.includes('ONLY_SLOT_485'));assert.ok(!at485.preview_body.includes('Due fixture'));assert.ok(!at485.preview_body.includes('FOREIGN'));
+ await role('postgres');await q("update public.tasks set status='done' where id=$1",[uid(801)]);
+ await role('service_role');await rpc('mlp_push_user',[uid(7),uid(778),'register',JSON.stringify(sub(778))]);await role('postgres');
+ const changed=(await q("insert into mlp_private.push_jobs(device_id,kind,schedule_minute) values($1,'daily',485) returning *",[uid(778)]))[0];
+ await role('service_role');assert.deepEqual(await rpc('mlp_push_claim',[changed.id,changed.token]),{skip:true},'completed timed tasks are checked again before delivery');
+ await role('authenticated');await q("select set_config('request.jwt.claim.sub',$1,false)",[uid(7)]);
+ assert.equal((await q('update public.tasks set reminder_minute=300 where id=$1 returning id',[uid(802)])).length,0,'RLS blocks other-owner time edits');
+ const timedBackup=backupFixture();timedBackup.data.tasks[0]={...timedBackup.data.tasks[0],id:uid(803),title:'Timed backup fixture',reminder_minute:300};
+ await rpc('mlp_restore_backup',[JSON.stringify(timedBackup)]);assert.equal((await q("select reminder_minute from public.tasks where title='Timed backup fixture'"))[0].reminder_minute,300);
+ timedBackup.data.tasks[0].reminder_minute=1440;await assert.rejects(()=>rpc('mlp_restore_backup',[JSON.stringify(timedBackup)]));
+ await role('postgres');assert.equal((await q('select count(*)::int n from mlp_private.push_jobs where id=$1',[uid(178)]))[0].n,1);
+ for(const denied of ['anon','authenticated']){await role(denied);await assert.rejects(()=>q("select mlp_private.queue_todo_push_slot(null,'daily',300)"));}
+ console.log('PASS: task-specific/default slots, isolated previews, repeated-call dedupe, date/range/RLS validation, timed backup restore and retained history; Auth/net/cron and clock are synthetic');
 }finally{await db.close();}

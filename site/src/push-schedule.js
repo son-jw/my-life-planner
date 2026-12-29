@@ -6,3 +6,5 @@ export function pushTime(minute=480){
  if(!Number.isInteger(minute)||minute<0||minute>1439)throw Error('알림 시간 응답을 확인하지 못했습니다.');
  return String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
 }
+export function taskReminderMinute(value){return value===''?null:pushMinute(value);}
+export function defaultPushMinute(value){return value===''?480:pushMinute(value);}

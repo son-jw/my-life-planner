@@ -6,7 +6,7 @@ export const MAX_BACKUP_ROWS=10000;
 export const TABLE_LABELS={goals:'목표',tasks:'할 일',events:'일정',diary_entries:'일기',habits:'습관',habit_logs:'습관 실천'};
 const fields={
   goals:['id','title','category','description','start_date','target_date','progress_mode','progress'],
-  tasks:['id','title','due_date','priority','priority_order','status','goal_id','notes','push_preview'],
+  tasks:['id','title','due_date','priority','priority_order','status','goal_id','notes','push_preview','reminder_minute'],
   events:['id','title','event_date','event_time','category','notes'],
   diary_entries:['id','entry_date','title','body','gratitude','tomorrow','mood'],
   habits:['id','title','start_date','active'],habit_logs:['id','habit_id','log_date']
@@ -41,6 +41,10 @@ function row(table,r){
     Object.assign(out,{start_date:date(r.start_date),active});
   }else Object.assign(out,{habit_id:id(r.habit_id),log_date:date(r.log_date)});
   if(table==='tasks'&&r.push_preview!==undefined){if(typeof r.push_preview!=='boolean')invalid('푸시 미리보기는 참/거짓 값이어야 합니다.');out.push_preview=r.push_preview;}
+  if(table==='tasks'&&r.reminder_minute!==undefined){
+    if(r.reminder_minute!==null&&(!Number.isInteger(r.reminder_minute)||r.reminder_minute<0||r.reminder_minute>1439||!out.due_date))invalid('할 일 알림 시각과 마감일을 확인해 주세요.');
+    out.reminder_minute=r.reminder_minute;
+  }
   return out;
 }
 

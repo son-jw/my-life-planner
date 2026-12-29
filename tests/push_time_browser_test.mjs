@@ -6,7 +6,7 @@ import {resolve,sep,extname} from 'node:path';
 const {chromium}=await import(process.env.MLP_PLAYWRIGHT_MODULE||'playwright');
 const {expect}=await import(process.env.MLP_PLAYWRIGHT_MODULE?new URL('./test.mjs',process.env.MLP_PLAYWRIGHT_MODULE).href:'playwright/test');
 const root=resolve('dist'),cloud='https://push-time-fixture.supabase.co',user={id:'fixture-owner',email:'fixture@example.test',email_confirmed_at:'2026-12-29',is_anonymous:false,identities:[{provider:'google'}]};
-let browser,supported=true,legacy=false,failed=false,minute=480;const writes=[],errors=[];
+let browser,supported=true,legacy=false,failed=false,minute=480;const writes=[],errors=[],tasks=[],taskWrites=[];
 const server=http.createServer(async(req,res)=>{try{
  const pathname=decodeURIComponent(new URL(req.url,'http://local').pathname);assert.ok(pathname.startsWith('/my-life-planner/'));
  const file=resolve(root,pathname.slice('/my-life-planner/'.length)||'index.html');assert.ok(file.startsWith(root+sep));
@@ -27,7 +27,14 @@ try{
   if(url.pathname.endsWith('/user'))return json(user);
   if(url.pathname.endsWith('/mlp_check_access'))return json(true);
   if(url.pathname.endsWith('/ops-alerts'))return json({error:'administrator_required'},403);
-  if(url.pathname.startsWith('/rest/v1/')){assert.equal(request.method(),'GET','no business writes');return json([]);}
+  if(url.pathname==='/rest/v1/tasks'){
+   if(request.method()==='GET')return json(tasks);
+   const body=request.postDataJSON();taskWrites.push(body);
+   if(request.method()==='POST')tasks.push({...body,id:'00000000-0000-0000-0000-000000000801',user_id:user.id});
+   else{assert.equal(request.method(),'PATCH');Object.assign(tasks[0],body);}
+   return json([tasks[0]]);
+  }
+  if(url.pathname.startsWith('/rest/v1/')){assert.equal(request.method(),'GET','no unrelated business writes');return json([]);}
   if(url.pathname.endsWith('/todo-push')){
    const body=request.postDataJSON();
    if(body.action==='schedule'){
@@ -48,10 +55,20 @@ try{
  failed=true;await page.locator('#push-time').fill('08:00');await page.getByRole('button',{name:'알림 시간 저장',exact:true}).click();
  await expect(page.locator('#toast')).toContainText('저장 결과를 확인하지 못했습니다');assert.equal(minute,275);
  await page.getByRole('button',{name:'알림 상태 새로고침',exact:true}).click();await expect(page.locator('#push-time')).toHaveValue('04:35');
+ failed=false;await page.locator('#push-time').fill('');await page.getByRole('button',{name:'알림 시간 저장',exact:true}).click();await expect(page.locator('#push-time')).toHaveValue('08:00');assert.equal(minute,480,'empty settings reset default to 08:00');
+ await page.goto(base+'#tasks');await page.getByRole('button',{name:'+ 할 일 추가',exact:true}).click();
+ await page.getByRole('dialog').getByLabel('제목',{exact:true}).fill('합성 시간 지정 할 일');await page.locator('[name="reminder_time"]').fill('05:00');
+ await page.getByRole('dialog').getByRole('button',{name:'저장',exact:true}).click();
+ await expect(page.locator('.task-row')).toContainText('알림 05:00');assert.equal(taskWrites[0].reminder_minute,300);
+ await page.getByRole('button',{name:'할 일 수정',exact:true}).click();await expect(page.locator('[name="reminder_time"]')).toHaveValue('05:00');
+ await page.locator('[name="reminder_time"]').fill('');await page.getByRole('dialog').getByRole('button',{name:'저장',exact:true}).click();
+ await expect(page.locator('.task-row')).toContainText('알림 기본 시간');assert.equal(taskWrites[1].reminder_minute,null);
+ await page.goto(base+'#settings');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile must not overflow');
  supported=false;await page.reload();await expect(page.locator('#push-time')).toHaveCount(0);await expect(page.getByText('시간 선택 기능은 준비 중입니다.',{exact:false})).toBeVisible();
  legacy=true;await page.setViewportSize({width:1280,height:900});await page.reload();await expect(page.getByText('매일 08:00 (한국시간)',{exact:true})).toBeVisible();await expect(page.locator('#push-time')).toHaveCount(0);
  assert.ok(writes.every(b=>b.action==='schedule'&&Object.keys(b).sort().join(',')==='action,daily_minute,device_id'));
  assert.deepEqual(errors,[]);
- console.log('PASS: synthetic Chrome mobile/desktop, 08:00 default, 05:00/custom save+reload, explicit failure, unsupported/legacy fallback, no business writes');
+ assert.equal(taskWrites.length,2);
+ console.log('PASS: synthetic Chrome mobile/desktop, optional TODO time create/edit, task/default empty fallback, verified settings save+reload/failure and legacy fallback; only intended fixture writes');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

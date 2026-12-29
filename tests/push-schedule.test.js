@@ -1,13 +1,35 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {pushMinute,pushTime} from '../site/src/push-schedule.js';
+import {pushMinute,pushTime,taskReminderMinute,defaultPushMinute} from '../site/src/push-schedule.js';
 import {createTodoPushHandler} from '../supabase/functions/todo-push/handler.js';
+import {savePushTime} from '../site/src/pwa.js';
 
 test('push time roundtrips every minute and rejects malformed/out-of-range input',()=>{
  for(let minute=0;minute<1440;minute++)assert.equal(pushMinute(pushTime(minute)),minute);
  assert.equal(pushMinute('05:00'),300);assert.equal(pushMinute('08:00'),480);
  for(const value of ['5:00','24:00','08:60','08:00:01','<script>',null])assert.throws(()=>pushMinute(value));
  for(const value of [-1,1440,1.5,'300',null])assert.throws(()=>pushTime(value));
+});
+
+test('optional task time stays unset and an empty default becomes 08:00',()=>{
+ assert.equal(taskReminderMinute(''),null);assert.equal(taskReminderMinute('05:00'),300);
+ assert.equal(defaultPushMinute(''),480);assert.equal(defaultPushMinute('05:00'),300);
+});
+
+test('default time save verifies the write reply and subsequent server state without changing subscriptions',async t=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),values=new Map();
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)}});
+ t.after(()=>original?Object.defineProperty(globalThis,'localStorage',original):delete globalThis.localStorage);
+ for(const mode of ['ok','wrong-write','wrong-read','empty']){
+  const calls=[],expected=mode==='empty'?480:300,cloud={user:{id:'fixture-owner'},pushRequest:async(action,device,body)=>{
+   calls.push(action);assert.match(device,/^[a-f0-9-]{36}$/);
+   if(action==='schedule'){assert.equal(body.daily_minute,expected);return {daily_minute:mode==='wrong-write'?480:expected};}
+   assert.equal(action,'status');return {daily_minute:mode==='wrong-read'?480:expected};
+  }};
+  if(mode.startsWith('wrong'))await assert.rejects(()=>savePushTime(cloud,'05:00'));
+  else assert.equal((await savePushTime(cloud,mode==='empty'?'':'05:00')).daily_minute,expected);
+  assert.ok(calls.every(action=>['schedule','status'].includes(action)));
+ }
 });
 
 test('push schedule Edge binds owner to authenticated account and rejects invalid time before mutation',async()=>{

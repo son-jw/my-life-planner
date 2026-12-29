@@ -14,6 +14,14 @@ test('v1 round-trip keeps content and references, strips ownership and accepts o
   assert.ok(!JSON.stringify(exported).includes('not-exported'));
   assert.deepEqual(parseBackup('\uFEFF'+JSON.stringify(exported)).data,backup.data);
 });
+test('task reminder times survive backup roundtrip and old backups stay valid',()=>{
+ const backup=backupFixture();backup.data.tasks[0].reminder_minute=300;
+ assert.equal(parseBackup(JSON.stringify(makeBackup(backup.data))).data.tasks[0].reminder_minute,300);
+ for(const value of [-1,1440,300.5,'300']){const bad=backupFixture();bad.data.tasks[0].reminder_minute=value;assert.throws(()=>validateBackup(bad));}
+ const missing=backupFixture();missing.data.tasks[0].reminder_minute=300;missing.data.tasks[0].due_date=null;assert.throws(()=>validateBackup(missing));
+ assert.equal(validateBackup(backupFixture()).data.tasks[0].reminder_minute,undefined);
+});
+
 test('invalid format, types, owner/auth fields, duplicate IDs/dates and dangling links are rejected',()=>{
   const mutations=[
     b=>b.format='other/v1',b=>delete b.data.events,b=>b.data.extra=[],b=>b.data.tasks[0].user_id=fixtureId(99),

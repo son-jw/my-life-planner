@@ -1,4 +1,4 @@
-import {pushMinute} from './push-schedule.js';
+import {defaultPushMinute} from './push-schedule.js';
 let registration,installPrompt;
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 export async function initializePwa(onChange=()=>{}){
@@ -59,4 +59,11 @@ export async function disablePush(cloud,{logout=false}={}){
 }
 export async function pushState(cloud){return cloud.pushRequest('status',deviceId(cloud.user.id));}
 export async function testPush(cloud){return cloud.pushRequest('test',deviceId(cloud.user.id));}
-export async function savePushTime(cloud,value){return cloud.pushRequest('schedule',deviceId(cloud.user.id),{daily_minute:pushMinute(value)});}
+export async function savePushTime(cloud,value){
+ const minute=defaultPushMinute(value),id=deviceId(cloud.user.id);
+ const result=await cloud.pushRequest('schedule',id,{daily_minute:minute});
+ if(result?.daily_minute!==minute)throw Error('서버에 저장된 시각을 확인하지 못했습니다. 알림 상태를 새로고침해 주세요.');
+ const saved=await cloud.pushRequest('status',id);
+ if(saved?.daily_minute!==minute)throw Error('서버의 저장 시각이 일치하지 않습니다. 알림 상태를 새로고침해 주세요.');
+ return saved;
+}
