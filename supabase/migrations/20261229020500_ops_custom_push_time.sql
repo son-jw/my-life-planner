@@ -51,9 +51,7 @@ begin
  end loop;
  update mlp_private.ops_configuration set last_checked_at=now() where singleton;
  perform mlp_private.queue_ops_alerts();
- -- Only new monitoring records are pruned; business data/old schedules are untouched.
- delete from mlp_private.ops_alerts where check_day<(now() at time zone 'Asia/Seoul')::date-30;
- delete from mlp_private.ops_checks where check_day<(now() at time zone 'Asia/Seoul')::date-30;
+ -- Retain monitoring history; this release does not delete existing records.
  return n;
 end$$;
 revoke all on function mlp_private.check_operations(timestamptz) from public,anon,authenticated,service_role,supabase_auth_admin;

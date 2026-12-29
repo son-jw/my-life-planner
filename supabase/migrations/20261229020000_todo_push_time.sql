@@ -49,8 +49,7 @@ declare d record;n integer:=0;begin
   and not exists(select 1 from mlp_private.push_jobs j where j.device_id=s.id and j.kind='daily'
    and j.job_day=(now() at time zone 'Asia/Seoul')::date and (j.status<>'failed' or j.attempts>=3))
  loop perform mlp_private.queue_todo_push(d.id,'daily');n:=n+1;end loop;
- -- Preserve existing retention and once-per-device/day rules.
- delete from mlp_private.push_jobs where created_at<now()-interval '30 days';
+ -- Retain delivery history; scheduling does not delete existing records.
  return n;
 end$$;
 
