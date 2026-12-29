@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {pushMinute,pushTime,taskReminderMinute,defaultPushMinute} from '../site/src/push-schedule.js';
+import {pushMinute,pushTime,taskReminderMinute,defaultPushMinute,clockTime,koreanPushTime} from '../site/src/push-schedule.js';
 import {createTodoPushHandler} from '../supabase/functions/todo-push/handler.js';
 import {savePushTime} from '../site/src/pwa.js';
 
@@ -14,6 +14,19 @@ test('push time roundtrips every minute and rejects malformed/out-of-range input
 test('optional task time stays unset and an empty default becomes 08:00',()=>{
  assert.equal(taskReminderMinute(''),null);assert.equal(taskReminderMinute('05:00'),300);
  assert.equal(defaultPushMinute(''),480);assert.equal(defaultPushMinute('05:00'),300);
+});
+
+test('explicit Korean morning/afternoon preserves all minutes including midnight and noon',()=>{
+ for(let minute=0;minute<1440;minute++){
+  const hour=Math.floor(minute/60);
+  assert.equal(clockTime(hour<12?'am':'pm',hour%12||12,String(minute%60).padStart(2,'0')),pushTime(minute));
+ }
+ assert.equal(clockTime('','12','00'),'');
+ assert.equal(koreanPushTime(300),'오전 5:00 (05:00)');
+ assert.equal(koreanPushTime(1020),'오후 5:00 (17:00)');
+ assert.equal(koreanPushTime(0),'오전 12:00 (00:00)');
+ assert.equal(koreanPushTime(720),'오후 12:00 (12:00)');
+ for(const parts of [['AM','5','00'],['am','0','00'],['pm','13','00'],['am','5','60']])assert.throws(()=>clockTime(...parts));
 });
 
 test('default time save verifies the write reply and subsequent server state without changing subscriptions',async t=>{

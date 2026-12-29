@@ -46,29 +46,51 @@ try{
   throw Error('unexpected fixture route');
  });
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+ const setTime=async(name,value)=>{
+  const picker=page.locator('[data-time-picker]').filter({has:page.locator('input[name="'+name+'"]')});
+  if(value===''){await picker.getByLabel('오전·오후',{exact:true}).selectOption('');return;}
+  const [hour,minute]=value.split(':').map(Number);
+  await picker.getByLabel('오전·오후',{exact:true}).selectOption(hour<12?'am':'pm');
+  await picker.getByLabel('시 (1~12)',{exact:true}).selectOption(String(hour%12||12));
+  await picker.getByLabel('분',{exact:true}).selectOption(String(minute).padStart(2,'0'));
+ };
+ const summary=()=>page.locator('[data-time-picker] output');
  await page.goto(base+'#settings');await expect(page.locator('#push-time')).toHaveValue('08:00');
- await page.locator('#push-time').fill('05:00');await page.getByRole('button',{name:'알림 시간 저장',exact:true}).click();
+ await setTime('push_time','05:00');await page.getByRole('button',{name:'알림 시간 저장',exact:true}).click();
  await expect(page.locator('#toast')).toContainText('알림 시간을 저장했습니다');assert.equal(minute,300);
  await page.reload();await expect(page.locator('#push-time')).toHaveValue('05:00');
- await page.locator('#push-time').fill('04:35');await page.getByRole('button',{name:'알림 시간 저장',exact:true}).click();
+ await setTime('push_time','04:35');await page.getByRole('button',{name:'알림 시간 저장',exact:true}).click();
  await expect(page.locator('#toast')).toContainText('알림 시간을 저장했습니다');assert.equal(minute,275);
- failed=true;await page.locator('#push-time').fill('08:00');await page.getByRole('button',{name:'알림 시간 저장',exact:true}).click();
+ failed=true;await setTime('push_time','08:00');await page.getByRole('button',{name:'알림 시간 저장',exact:true}).click();
  await expect(page.locator('#toast')).toContainText('저장 결과를 확인하지 못했습니다');assert.equal(minute,275);
  await page.getByRole('button',{name:'알림 상태 새로고침',exact:true}).click();await expect(page.locator('#push-time')).toHaveValue('04:35');
- failed=false;await page.locator('#push-time').fill('');await page.getByRole('button',{name:'알림 시간 저장',exact:true}).click();await expect(page.locator('#push-time')).toHaveValue('08:00');assert.equal(minute,480,'empty settings reset default to 08:00');
+ failed=false;await setTime('push_time','');await page.getByRole('button',{name:'알림 시간 저장',exact:true}).click();await expect(page.locator('#push-time')).toHaveValue('08:00');assert.equal(minute,480,'empty settings reset default to 08:00');
  await page.goto(base+'#tasks');await page.getByRole('button',{name:'+ 할 일 추가',exact:true}).click();
- await page.getByRole('dialog').getByLabel('제목',{exact:true}).fill('합성 시간 지정 할 일');await page.locator('[name="reminder_time"]').fill('05:00');
+ await page.getByRole('dialog').getByLabel('제목',{exact:true}).fill('합성 시간 지정 할 일');await setTime('reminder_time','05:00');
  await page.getByRole('dialog').getByRole('button',{name:'저장',exact:true}).click();
- await expect(page.locator('.task-row')).toContainText('알림 05:00');assert.equal(taskWrites[0].reminder_minute,300);
+ await expect(page.locator('.task-row')).toContainText('알림 오전 5:00 (05:00)');assert.equal(taskWrites[0].reminder_minute,300);
  await page.getByRole('button',{name:'할 일 수정',exact:true}).click();await expect(page.locator('[name="reminder_time"]')).toHaveValue('05:00');
- await page.locator('[name="reminder_time"]').fill('');await page.getByRole('dialog').getByRole('button',{name:'저장',exact:true}).click();
+ await setTime('reminder_time','');await page.getByRole('dialog').getByRole('button',{name:'저장',exact:true}).click();
  await expect(page.locator('.task-row')).toContainText('알림 기본 시간');assert.equal(taskWrites[1].reminder_minute,null);
+ await page.getByRole('button',{name:'할 일 수정',exact:true}).click();
+ for(const [value,label] of [['17:00','오후 5:00 (17:00)'],['00:00','오전 12:00 (00:00)'],['12:00','오후 12:00 (12:00)']]){
+  await setTime('reminder_time',value);await expect(summary()).toHaveText(label);
+  await expect(page.locator('[name="reminder_time"]')).toHaveValue(value);
+ }
+ await setTime('reminder_time','17:00');await page.getByRole('dialog').getByRole('button',{name:'저장',exact:true}).click();
+ assert.equal(taskWrites[2].reminder_minute,1020);await page.reload();
+ await expect(page.locator('.task-row')).toContainText('알림 오후 5:00 (17:00)');
+ await page.getByRole('button',{name:'할 일 수정',exact:true}).click();await expect(summary()).toHaveText('오후 5:00 (17:00)');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile time picker must not overflow');
+ await page.setViewportSize({width:360,height:800});await expect(summary()).toBeVisible();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'narrow mobile must not overflow');
+ await page.getByRole('dialog').getByRole('button',{name:'취소',exact:true}).click();
  await page.goto(base+'#settings');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile must not overflow');
  supported=false;await page.reload();await expect(page.locator('#push-time')).toHaveCount(0);await expect(page.getByText('시간 선택 기능은 준비 중입니다.',{exact:false})).toBeVisible();
- legacy=true;await page.setViewportSize({width:1280,height:900});await page.reload();await expect(page.getByText('매일 08:00 (한국시간)',{exact:true})).toBeVisible();await expect(page.locator('#push-time')).toHaveCount(0);
+ legacy=true;await page.setViewportSize({width:1280,height:900});await page.reload();await expect(page.getByText('매일 오전 8:00 (08:00) (한국시간)',{exact:true})).toBeVisible();await expect(page.locator('#push-time')).toHaveCount(0);
  assert.ok(writes.every(b=>b.action==='schedule'&&Object.keys(b).sort().join(',')==='action,daily_minute,device_id'));
  assert.deepEqual(errors,[]);
- assert.equal(taskWrites.length,2);
- console.log('PASS: synthetic Chrome mobile/desktop, optional TODO time create/edit, task/default empty fallback, verified settings save+reload/failure and legacy fallback; only intended fixture writes');
+ assert.equal(taskWrites.length,3);
+ console.log('PASS: synthetic Chrome mobile/desktop, explicit AM/PM + midnight/noon, optional TODO time create/edit, task/default empty fallback, verified settings save+reload/failure and legacy fallback; only intended fixture writes');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
