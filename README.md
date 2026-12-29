@@ -10,7 +10,7 @@
 
 ## 제공 기능
 
-12/29 후속: [로컬 복구·실제 Google/PC 푸시 검증](docs/LOCAL_DOCKER_RECOVERY.md)을 완료했습니다. [기기별 알림 시간 선택](docs/PUSH_TIME_SETTINGS.md)은 기본 08:00, 05:00 또는 원하는 시각으로 구현·검증했으며 **운영 미적용**입니다. 기존 운영 예약과 외부 자동 예약 OFF를 유지합니다.
+12/29 후속: [로컬 복구·실제 Google/PC 푸시 검증](docs/LOCAL_DOCKER_RECOVERY.md)을 완료했습니다. [기기별 알림 시간 선택](docs/PUSH_TIME_SETTINGS.md)을 운영에 적용했습니다. 기본 08:00, 05:00 또는 원하는 시각을 지정할 수 있습니다. 기존 데이터·구독·백업 예약과 외부 자동 예약 OFF를 유지합니다. [운영 반영 기록](docs/PUSH_TIME_RELEASE.md).
 
 | 영역 | 기능과 범위 |
 | --- | --- |

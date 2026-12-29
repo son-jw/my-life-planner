@@ -8,7 +8,7 @@ const time=t=>t&&!Number.isNaN(new Date(t).getTime())?new Date(t).toLocaleString
 export function operationsMarkup(data){
  const checks=Array.isArray(data?.checks)?data.checks:[],deliveries=Array.isArray(data?.deliveries)?data.deliveries:[];
  return `<div class="panel-head"><h2>운영 상태 점검</h2><span class="tag">관리자 전용</span></div>
- <p class="muted">백업은 오전 4시 이후, TODO 푸시는 오전 8시 25분 이후 점검합니다. 확인이 필요한 항목은 관리자 계정의 알림을 켠 기기로 보냅니다.</p>
+ <p class="muted">백업은 오전 4시 이후, TODO 푸시는 발송 후 확인 시간을 두고 점검합니다. 확인이 필요한 항목은 관리자 계정의 알림을 켠 기기로 보냅니다.</p>
  <p>자동 점검 ${data?.enabled===true?'켜짐':'꺼짐'} · 관리자 알림 기기 ${count(data?.admin_devices)}개</p>
  <p class="fine">마지막 점검: ${esc(time(data?.last_checked_at))}</p>
  ${checks.length?checks.slice(0,6).map(c=>`<article class="backup-row"><strong>${esc(kinds[c.kind]||'점검')} · ${esc(day(c.check_day))} · ${esc(states[c.state]||'확인 필요')}</strong>

@@ -103,10 +103,11 @@ try{
  await role();assert.equal((await q("select count(*)::int n from mlp_private.ops_alerts where kind='test'"))[0].n,5);assert.equal((await q("select count(distinct a.test_sequence)::int n from mlp_private.ops_alerts a where kind='test'"))[0].n,5);
  const beforeRepeat=(await q("select count(*)::int n from mlp_private.ops_alerts where kind='personal_backup'"))[0].n;await q("select mlp_private.record_ops_check('personal_backup',$1,'{\"scheduler_ok\":false}')",[day]);await q("select mlp_private.record_ops_check('personal_backup',$1,'{\"scheduler_ok\":false}')",[day]);assert.equal((await q("select count(*)::int n from mlp_private.ops_alerts where kind='personal_backup'"))[0].n,beforeRepeat,'real incidents remain once/day');
  const existingCron=await q('select * from cron.job order by jobname');
- for(const name of ['20261229020000_todo_push_time','20261229020500_ops_custom_push_time'])await db.exec(await readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8'));
+ for(const name of ['20261229020000_todo_push_time','20261229020500_ops_custom_push_time','20261229020636_ops_push_schedule_transition'])await db.exec(await readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8'));
  assert.deepEqual(await q('select * from cron.job order by jobname'),existingCron,'time migrations never change schedules');
  await q('select mlp_private.check_operations($1)',[at]);assert.equal((await q("select summary->>'scheduler_ok' ok from mlp_private.ops_checks where kind='morning_push'"))[0].ok,'true','old 08:00 monitoring remains valid before activation');
  await db.exec(await readFile(new URL('../supabase/configure-todo-push-time.sql',import.meta.url),'utf8'));
+ await q('update mlp_private.push_configuration set custom_schedule_started_at=$1',[day+'T08:30:00+09:00']);
  assert.deepEqual(await q("select * from cron.job where jobname<>'mlp-morning-todo-push' order by jobname"),existingCron.filter(c=>c.jobname!=='mlp-morning-todo-push'),'activation only updates TODO scheduler');
  await q("insert into cron.job_run_details select jobid,'succeeded',$1::timestamptz,$1::timestamptz+interval '1 second' from cron.job where jobname='mlp-morning-todo-push'",[day+'T08:55:00+09:00']);
  await q("update mlp_private.push_jobs set status='displayed',created_at=$1 where id=$2",[day+'T05:00:00+09:00',id(900)]);
@@ -114,5 +115,16 @@ try{
  await q('select mlp_private.check_operations($1)',[at]);
  let timed=(await q("select state,summary from mlp_private.ops_checks where kind='morning_push'"))[0];assert.equal(timed.state,'ok');assert.equal(timed.summary.pending,0,'new custom-time job gets its full grace period');
  await q('select mlp_private.check_operations($1)',[day+'T09:30:00+09:00']);timed=(await q("select state,summary from mlp_private.ops_checks where kind='morning_push'"))[0];assert.equal(timed.state,'failed');assert.equal(timed.summary.scheduler_ok,false,'stopped custom scheduler is detected');assert.equal(timed.summary.pending,1,'mature stuck dispatch is detected');
- console.log('PASS: operations isolation/quota/receipts and backup checks; time migrations preserve cron, legacy 08:00 fallback, explicit activation only touches TODO, custom-time grace and scheduler outage checks; local stubs');
+ await q("insert into mlp_private.ops_checks(kind,check_day,state,summary) values('morning_push','2000-01-01','ok','{}')");
+ await q("insert into mlp_private.ops_alerts(kind,check_day,resolved_at) values('morning_push','2000-01-01',now())");
+ await q('select mlp_private.check_operations($1)',[at]);
+ for(const table of ['ops_checks','ops_alerts'])assert.equal((await q('select count(*)::int n from mlp_private.'+table+" where check_day='2000-01-01'"))[0].n,1,'monitor retains historical '+table);
+ const yesterday=(await q('select ($1::date-1)::text d',[day]))[0].d;
+ await q('update mlp_private.ops_configuration set start_day=$1',[yesterday]);
+ await q("insert into cron.job_run_details select jobid,'succeeded',$1::timestamptz,$1::timestamptz+interval '1 second' from cron.job where jobname='mlp-morning-todo-push'",[yesterday+'T08:00:00+09:00']);
+ await q('select mlp_private.check_operations($1)',[at]);
+ assert.equal((await q("select state from mlp_private.ops_checks where kind='morning_push' and check_day=$1",[yesterday]))[0].state,'ok','legacy day remains healthy after cron changes to every minute');
+ await q('update mlp_private.push_configuration set custom_schedule_started_at=$1',[day+'T08:59:00+09:00']);
+ assert.equal((await q('select mlp_private.check_operations($1) n',[at]))[0].n,5,'initial activation waits two minutes before judging the new scheduler');
+ console.log('PASS: operations isolation, backup/cron preservation, legacy-day transition evidence, activation grace, custom-time outage/grace and retained history; local stubs');
 }finally{await db.close();}

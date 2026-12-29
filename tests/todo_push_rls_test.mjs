@@ -64,5 +64,7 @@ try{
  assert.equal((await q('select mlp_private.enqueue_todo_push() n'))[0].n,1);assert.equal((await q('select mlp_private.enqueue_todo_push() n'))[0].n,0,'once/day survives per-minute calls');
  await q("update mlp_private.push_jobs set status='failed',attempts=3 where device_id=$1 and kind='daily'",[uid(177)]);
  assert.equal((await q('select mlp_private.enqueue_todo_push() n'))[0].n,0,'failed retry limit is preserved');
- console.log('PASS: push isolation and preview; per-device 05:00/08:00/custom time, KST/midnight/window, owner/role validation, default/OFF gating, reconnect preservation, due queue and once/day/retry bounds; Auth/net/cron stubs');
+ await q("insert into mlp_private.push_jobs(id,device_id,kind,job_day,status,created_at) values($1,$2,'test',current_date-40,'displayed',now()-interval '40 days')",[uid(178),uid(177)]);
+ await q('select mlp_private.enqueue_todo_push()');assert.equal((await q('select count(*)::int n from mlp_private.push_jobs where id=$1',[uid(178)]))[0].n,1,'dispatcher retains old delivery history');
+ console.log('PASS: push isolation, time/owner validation, KST/midnight/window, reconnect, once/day/retry bounds and retained history; Auth/net/cron stubs');
 }finally{await db.close();}
