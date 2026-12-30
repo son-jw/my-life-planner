@@ -118,8 +118,19 @@ export async function verifyReadOnly({env=process.env,run=runTool,report=()=>{}}
   async function api(operation,input,output,identifier){
    // Only these fixed S3 read verbs are reachable; targets stay out of argv.
    requireThat(['list-objects-v2','head-object','get-object'].includes(operation),'configuration_invalid');
-   context={tool:'local',operation:identifier};const file=join(work,operation+'.json');await writeFile(file,JSON.stringify(input),{mode:0o600});
-   const args=['s3api',operation,'--cli-input-json','file://'+file,'--no-paginate','--output','json','--cli-connect-timeout','10','--cli-read-timeout','30',...(output?[output]:[])];
+   context={tool:'local',operation:identifier};
+   let parameters;
+   if(operation==='get-object'){
+    // Streaming-output commands do not support --cli-input-json in AWS CLI v2.
+    // Read the validated bucket from a private parameter file instead of argv.
+    requireThat(input.Bucket===c.bucket&&input.Key==='config'&&/^bytes=0-\d{1,5}$/.test(input.Range)&&output===join(work,'encrypted-config'),'configuration_invalid');
+    const file=join(work,'get-object-bucket');await writeFile(file,c.bucket,{mode:0o600});
+    parameters=['--bucket','file://'+file,'--key','config','--range',input.Range];
+   }else{
+    const file=join(work,operation+'.json');await writeFile(file,JSON.stringify(input),{mode:0o600});
+    parameters=['--cli-input-json','file://'+file];
+   }
+   const args=['s3api',operation,...parameters,'--no-paginate','--output','json','--cli-connect-timeout','10','--cli-read-timeout','30',...(output?[output]:[])];
    return parse(await invoke('aws',identifier,args,{env:awsEnv,timeout:60000}));
   }
   async function noLocks(identifier){const r=await api('list-objects-v2',{Bucket:c.bucket,Prefix:'locks/',MaxKeys:1},undefined,identifier);requireThat(Number.isInteger(r.KeyCount)&&r.KeyCount>=0,'response_invalid');requireThat(r.KeyCount===0&&(!r.Contents||r.Contents.length===0),'concurrent_writer');}

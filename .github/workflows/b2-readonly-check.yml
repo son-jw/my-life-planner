@@ -42,6 +42,8 @@ jobs:
           chmod 700 "$RUNNER_TEMP/b2-restic"
           echo "AWS_CLI_BIN=$(command -v aws)" >> "$GITHUB_ENV"
           echo "RESTIC_BIN=$RUNNER_TEMP/b2-restic" >> "$GITHUB_ENV"
+      - name: Check real AWS CLI compatibility against a loopback fixture without secrets
+        run: node tests/b2-readonly-aws-cli_test.mjs
       - name: Read API and restic metadata then check structure (raw output suppressed)
         env:
           B2_READONLY_CONFIRM_NO_WRITERS: ${{ inputs.no_other_writers }}

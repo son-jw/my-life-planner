@@ -21,7 +21,14 @@ async function fixture(fn,options={}){
    if(options.invalidAt===calls.length)return privateMessage;
    if(args[0]==='s3api'){
     const op=args[1];assert.ok(['list-objects-v2','head-object','get-object'].includes(op));
-    const file=args[args.indexOf('--cli-input-json')+1].slice('file://'.length),input=JSON.parse(await readFile(file,'utf8'));
+    let input;
+    if(op==='get-object'){
+     assert.equal(args.includes('--cli-input-json'),false,'streaming get-object does not support JSON input');
+     const bucketFile=args[args.indexOf('--bucket')+1];assert.ok(bucketFile.startsWith('file://'));
+     input={Bucket:await readFile(bucketFile.slice('file://'.length),'utf8'),Key:args[args.indexOf('--key')+1],Range:args[args.indexOf('--range')+1]};
+    }else{
+     const file=args[args.indexOf('--cli-input-json')+1].slice('file://'.length);input=JSON.parse(await readFile(file,'utf8'));
+    }
     call.input=input;assert.equal(input.Bucket,'fixture-bucket');assert.equal(args.join(' ').includes('fixture-bucket'),false);assert.equal(args.join(' ').includes('backblazeb2'),false);
     assert.equal(opts.env.RESTIC_PASSWORD,undefined);assert.equal(opts.env.AWS_ENDPOINT_URL_S3,'https://s3.us-east-005.backblazeb2.com');
     if(op==='list-objects-v2'){lockCalls++;const locked=options.lock||(options.lockAfter&&lockCalls>1);return JSON.stringify({KeyCount:locked?1:0,Contents:locked?[{Key:privateMessage}]:[]});}

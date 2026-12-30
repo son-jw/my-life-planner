@@ -27,6 +27,8 @@ jobs:
       - run: npm run security:check
       - run: npm ci
       - run: npm test
+      - name: Check real AWS CLI read syntax against a loopback fixture without secrets
+        run: AWS_CLI_BIN="$(command -v aws)" node tests/b2-readonly-aws-cli_test.mjs
       - run: npm run test:rls
       - run: npm run test:owner
       - run: npm run test:google-signup

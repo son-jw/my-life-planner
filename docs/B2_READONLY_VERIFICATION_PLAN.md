@@ -1,6 +1,6 @@
 # 실행용 B2 키·restic 읽기 전용 검증 방법
 
-2026-12-29 작성, 12/30 진단 보완. **첫 수동 실행 1회는 API 읽기 단계에서 실패했습니다. 이번 변경은 진단 보완과 합성 검사뿐이며 실제 workflow 재실행·새 백업·복원·운영 변경은 하지 않았습니다.** 복구 컨테이너 7개 정지·기존 데이터/복원 자료 보존·외부 자동 예약 **OFF**·**12/30 오전 5시 점검 제외**를 유지합니다. RPO·RTO 수치 목표는 미확정이고 호스팅은 기존 GitHub Pages를 유지합니다.
+2026-12-29 작성, 12/30 진단 재실행·CLI 호환성 수정. **첫 실행 실패 후 사용자 요청으로 읽기 전용 재실행 1회를 수행했고, `get-object` CLI 인자 오류를 구분했습니다. 아래 후속 기록을 현재 상태로 사용합니다. 새 백업·복원·운영 변경은 하지 않았습니다.** 복구 컨테이너 7개 정지·기존 데이터/복원 자료 보존·외부 자동 예약 **OFF**·**12/30 오전 5시 점검 제외**를 유지합니다. RPO·RTO 수치 목표는 미확정이고 호스팅은 기존 GitHub Pages를 유지합니다.
 
 ## 현재 증거와 이번 준비 범위
 
@@ -74,6 +74,14 @@ restic의 기본 `check`와 `--read-data`는 검사 범위가 다릅니다. 전�
 AWS CLI의 252는 구문/파라미터, 253은 환경/설정, 254는 서비스 요청 오류, 255는 범용 실패입니다. 실제 stderr의 알려진 표식이 없으면 이 종료 코드 범위까지만 분류합니다. restic도 명령별 종료 코드 의미를 별도로 사용하며 알 수 없는 종료는 실패로 둡니다. [AWS CLI 종료 코드](https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-returncodes.html), [restic 종료 코드](https://restic.readthedocs.io/en/stable/075_scripting.html#exit-codes).
 
 새 진단의 실제 값은 재실행 전에는 없습니다. **기존 첫 실행은 `api_read/tool_failed` 실패, 세부 명령·종료 코드·원인 미확정**으로 남깁니다. 검사 도구 합성 테스트 13개의 성공을 원격 검사 성공으로 표시하지 않으며 실제 workflow 재실행은 보류합니다.
+
+## 12/30 진단 재실행과 CLI 호환성 수정
+
+- 한국시간 **09:46:44**에 [진단 보완 후 수동 실행](https://github.com/son-jw/my-life-planner/actions/runs/52648745237)을 1회 수행했습니다. 직전 로컬 백업 관련 프로세스·GitHub 외부 작업 0개, 복구 컨테이너 7개 정지, 저장소/환경의 외부 자동 예약 OFF, 원격 코드 일치를 확인했습니다.
+- 잠금 LIST와 config HEAD 다음 **api_config_get / aws / cli_usage_error / exitCode=252 / diagnostic_pattern**에서 실패했습니다. GET 완료·restic 인증·구조 통과로 계산하지 않습니다. 첫 실행의 원인은 기존 기록대로 미확정입니다.
+- AWS CLI의 [공식 구현](https://github.com/aws/aws-cli/blob/v2/awscli/customizations/cliinput.py)은 outfile을 쓰는 스트리밍 출력 명령에 cli-input-json을 등록하지 않습니다. 기존 get-object 구성은 이 조건과 충돌했습니다. 버킷은 [개별 파라미터 파일](https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-parameters-file.html)에서 읽고, config 키·제한된 byte range·검증 전용 출력 경로만 고정합니다. 대상 주소·키·비밀번호의 출력이나 원격 쓰기 범위 확대는 없습니다.
+- 실제 AWS CLI와 합성 자격증명을 **loopback 모의 서버에만** 연결하는 [호환성 검사](../tests/b2-readonly-aws-cli_test.mjs)를 추가했습니다. 기존 구문의 252/API 요청 0회와 수정 구문의 LIST/HEAD/GET/LIST를 비교하고, 원격 검사 전 Secrets 없는 단계에서도 실행합니다. 이 검사는 B2 인증·실제 restic 검사가 아닙니다.
+- 수정 후 일반 CI와 실제 읽기 검사의 결과는 후속 실행 완료 후 기록합니다. 이전 절의 '재실행 보류'는 당시 상태이며 이번 사용자 요청으로 이 진단 실행만 진행했습니다. 전체 데이터 검사·새 백업·복원·키 변경·운영 변경은 계속 제외합니다.
 
 ## 원격 쓰기·복원 없이 검사하는 방법
 
