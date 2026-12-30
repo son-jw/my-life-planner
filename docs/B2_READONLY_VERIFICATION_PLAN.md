@@ -1,12 +1,13 @@
 # 실행용 B2 키·restic 읽기 전용 검증 방법
 
-2026-12-29 작성·후속 갱신. **전용 수동 workflow와 검사 코드를 로컬에 준비했으며 실제 workflow 실행·실행용 키 입력·원격 API/restic 검사·새 백업·복원·운영 변경은 하지 않았습니다.** 복구 컨테이너 7개 정지·기존 데이터/복원 자료 보존·외부 자동 예약 **OFF**·**12/30 오전 5시 점검 제외**를 유지합니다. RPO·RTO 수치 목표는 미확정이고 호스팅은 기존 GitHub Pages를 유지합니다.
+2026-12-29 작성, 12/30 진단 보완. **첫 수동 실행 1회는 API 읽기 단계에서 실패했습니다. 이번 변경은 진단 보완과 합성 검사뿐이며 실제 workflow 재실행·새 백업·복원·운영 변경은 하지 않았습니다.** 복구 컨테이너 7개 정지·기존 데이터/복원 자료 보존·외부 자동 예약 **OFF**·**12/30 오전 5시 점검 제외**를 유지합니다. RPO·RTO 수치 목표는 미확정이고 호스팅은 기존 GitHub Pages를 유지합니다.
 
 ## 현재 증거와 이번 준비 범위
 
 - 과거 실제 B2 업로드/다운로드·복호화·무결성·격리 복원 성공은 [운영 기록](EXTERNAL_BACKUP_RELEASE.md)에 있습니다.
 - 후속 B2 관리 화면에서 사본 메타데이터 2개와 최신 업로드 표시 시각 **2026-12-28 16:58 한국시간**을 확인했습니다. 이는 실행용 API 키나 사본 내용의 재검증이 아닙니다.
 - 최초 방법 정리에서는 공식 문서, 기존 workflow/스크립트, 로컬 restic **0.20.0**의 `version`·`help snapshots`·`help check`·`help cat`만 확인했습니다. 이후 아래 전용 workflow·코드·합성 검사를 준비했습니다. 현재 키 인증·복호화·무결성 결과는 계속 **미검증**입니다. [검증 증거표](RECOVERY_OBJECTIVES_AND_EVIDENCE.md)를 함께 읽습니다.
+- 12/30 한국시간 09:26:25에 [전용 workflow를 수동 1회 실행](https://github.com/son-jw/my-life-planner/actions/runs/52645722723)했습니다. API 읽기 단계의 `tool_failed`로 종료되어 restic 인증·구조 검사에는 도달하지 못했습니다. 당시 로그에는 세부 명령·종료 코드가 없어 원인은 미확정이며, 아래 보완으로 과거 원인을 소급 판정하지 않습니다.
 
 ## 무엇을 따로 검증할 것인가
 
@@ -23,12 +24,12 @@ restic의 기본 `check`와 `--read-data`는 검사 범위가 다릅니다. 전�
 
 ## 키를 노출하지 않는 실행 경로의 조건
 
-현재 전용 수동 workflow와 같은 검사 코드를 로컬에 준비했습니다. **실계정 실행은 보류**하며 아래 자격증명 공급·읽기 범위·동시 변경 방지 조건을 만족해야 합니다.
+전용 수동 workflow와 같은 검사 코드를 준비했고 첫 실행은 위와 같이 실패했습니다. **진단 보완 후 실제 재실행은 보류**하며 아래 자격증명 공급·읽기 범위·동시 변경 방지 조건을 유지합니다.
 
 | 경로 | 성립 조건·한계 |
 |---|---|
-| 별도 로컬 검사 프로세스 | 준비한 코드를 실계정으로 실행하지 않음. 기존 보관 수단의 키를 안전하게 공급해야 하며 실행용과 같은 키인지 불명확하면 '제공된 키' 검사로만 기록. 로컬 복구 컨테이너 기동은 필요 없음 |
-| 준비한 전용 수동 workflow | 기존 `external-backup` 환경의 같은 이름 Secret 4개만 마지막 단계에 주입. 자동 트리거·작업 종류 선택·자유 인자가 없으며 실제 실행하지 않음 |
+| 별도 로컬 검사 프로세스 | 실계정 로컬 실행은 하지 않음. 기존 보관 수단의 키를 안전하게 공급해야 하며 실행용과 같은 키인지 불명확하면 '제공된 키' 검사로만 기록. 로컬 복구 컨테이너 기동은 필요 없음 |
+| 전용 수동 workflow | 기존 `external-backup` 환경의 같은 이름 Secret 4개만 마지막 단계에 주입. 자동 트리거·작업 종류 선택·자유 인자 없음. 첫 실행 1회 실패 이후 재실행 보류 |
 
 - 필요한 설정은 기존 실행기의 `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, region입니다. 키·비밀번호·실제 저장소 주소를 채팅·Git·명령 인자·셸 기록·로그에 넣지 않습니다. 입력 화면이나 Secret 값을 출력하지 않습니다.
 - GitHub Secrets의 존재/이름만으로 값의 유효성을 판정하지 않고, 값을 다시 읽거나 로그로 꺼내지 않습니다. GitHub 경로를 쓰게 된다면 기존 Secret을 job 환경에 주입하는 방식으로 제한합니다. [GitHub Secrets 사용](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets).
@@ -37,14 +38,42 @@ restic의 기본 `check`와 `--read-data`는 검사 범위가 다릅니다. 전�
 
 ## 준비한 workflow의 고정 범위
 
-- [전용 workflow](../.github/workflows/b2-readonly-check.yml)는 `workflow_dispatch`만 사용합니다. `main`에서 다른 쓰기 작업이 없다는 수동 확인을 선택해야 하며 기본값은 false입니다. push·PR·예약·다른 workflow의 호출로 실행되지 않습니다. 저장소 반영·등록과 실제 검증 실행은 별개이며 **수동 dispatch는 보류**합니다.
+- [전용 workflow](../.github/workflows/b2-readonly-check.yml)는 `workflow_dispatch`만 사용합니다. `main`에서 다른 쓰기 작업이 없다는 수동 확인을 선택해야 하며 기본값은 false입니다. push·PR·예약·다른 workflow의 호출로 실행되지 않습니다. 저장소 반영·등록과 실제 검증 실행은 별개이며 **추가 수동 dispatch는 보류**합니다.
 - 기존 백업과 같은 `external-backup` concurrency 그룹을 사용해 GitHub 작업의 동시 실행을 막습니다. 원격 `locks/` 목록을 처음과 마지막에 확인하고 잠금 객체가 있으면 실패합니다. stale lock도 자동 삭제하지 않습니다. 그룹 밖 수동 쓰기까지 배제되는 것은 아니므로 수동 확인과 변경 감지 조건을 유지합니다.
 - 필요한 기존 Secrets는 `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`뿐입니다. region은 기존 `OFFSITE_REGION` 변수에서 받습니다. Supabase DB·Storage 키나 GitHub 쓰기 권한은 주입하지 않습니다. 외부 자동 예약 값이 OFF가 아니면 검사 전에 실패합니다.
 - [검사 코드](../scripts/b2-readonly-check.js)는 독립 모듈입니다. 기존 백업/복원 모듈을 import하지 않으며 추가 CLI 인자를 거부합니다. AWS CLI에는 LIST/HEAD/GET만 고정하고 저장소 대상은 검증된 B2 HTTPS endpoint와 버킷으로 제한합니다. config는 크기를 먼저 제한하고 암호화된 메타데이터 객체만 임시로 읽습니다.
 - restic은 SHA-256이 고정된 0.20.0을 사용하며 `cat config`, 대상 태그의 `snapshots --json`, 기본 `check`만 호출합니다. 모든 호출에 `--no-lock --no-cache`를 고정하고 전체/표본 데이터 읽기, 백업·복원·키 변경 옵션을 제공하지 않습니다.
 - 자격증명은 프로세스 환경에만 주입합니다. AWS/restic 설정·명령·프로파일·프록시·디버그 환경을 무작정 상속하지 않습니다. 임시 AWS 설정은 기존 자격증명 파일에 의존하지 않도록 분리하고 작업 종료 시 검증 전용 임시 디렉터리만 정리합니다. 기존 복원 디렉터리는 접근하지 않습니다.
 - 원문 stdout/stderr는 캡처하고 크기·시간을 제한합니다. 단계별 통과, 대상 사본 개수·UTC 시각, 정제된 오류 코드만 출력합니다. 사본 시각은 B2 업로드 표시 시각과 별도 필드이며 내부 DB 시점을 보장하지 않습니다. 구조 검사 후 사본 목록이 바뀌면 실패합니다. artifact·실행 결과 캐시 업로드는 없습니다.
-- 코드가 읽기 명령으로 제한된 것이며 기존 API 키의 서버 권한 자체를 축소한 것은 아닙니다. 키 발급·회전·권한 변경은 하지 않습니다. [합성 테스트](../tests/b2-readonly.test.js) 8개는 고정 명령, 대상/환경 검증, 실패 출력 정제, 동시 변경, 임시 자료 보존을 확인했지만 실제 S3·Linux runner·키·restic 원격 호환성은 아직 미검증입니다.
+- 코드가 읽기 명령으로 제한된 것이며 기존 API 키의 서버 권한 자체를 축소한 것은 아닙니다. 키 발급·회전·권한 변경은 하지 않습니다. [합성 테스트](../tests/b2-readonly.test.js) 13개는 고정 명령, 대상/환경 검증, 진단 필드/오류 분류, 출력 정제, 동시 변경, 임시 자료 보존을 확인했습니다. 기존 Linux 실행의 사전 검사/도구 준비는 통과했지만 S3 API 읽기는 실패했고 실제 키·restic 원격 호환성은 계속 미검증입니다.
+
+## 12/30 실패 진단 정보 보완
+
+이번 보완은 허용한 읽기 명령·대상·인자·환경을 바꾸거나 `--debug`를 켜는 변경이 아닙니다. 원문 stdout/stderr는 계속 메모리에서만 처리하고 다음 필드만 허용 목록/숫자 범위 검사를 거쳐 보고합니다.
+
+| 진단 필드 | 허용한 내용 |
+|---|---|
+| `stage` | 기존 `api_read`, `metadata_authentication`, `structure`, `stability` 등 고정 단계 |
+| `operation` | `api_lock_list_before/after`, `api_config_head`, `api_config_get`, `restic_config`, `restic_snapshots_before/after`, `restic_check`, 로컬 임시 작업 식별자 |
+| `tool` | 실제 실행 파일 경로 대신 `aws`, `restic`, `local` |
+| `exitCode`·`signal` | 유효한 숫자 종료 코드 또는 null, 허용한 종료 신호만 표시 |
+| `code`·`failureSource` | 고정 오류 분류와 분류 근거(`diagnostic_pattern`, `exit_code`, `supervisor`, `validation`, `unknown`) |
+| `serviceCode`·`httpStatus` | AWS 표준 오류의 허용 목록 또는 유효한 HTTP 오류 상태 숫자만 표시. 알 수 없는 서비스 문자열은 버림 |
+
+명령 호출 직전에 위 고정 식별자와 `started`를 출력합니다. 실패 시 마지막 명령·도구 종료 코드와 분류를 연결할 수 있으며, 명령은 성공했지만 JSON/응답 검증에 실패한 경우에는 `exitCode=0`과 검증 오류를 구분합니다. 버킷/주소·키·사본 ID·인자·본문·stderr·stack·미등록 필드는 공개 출력에 복사하지 않습니다.
+
+| 분류 예시 | 구분할 수 있는 범위 |
+|---|---|
+| `cli_usage_error`, `cli_input_invalid`, `cli_configuration_error` | CLI 구문·입력 JSON/파라미터·환경/설정 오류. 이를 API 키 거부로 단정하지 않음 |
+| `credentials_missing/partial/expired/rejected`, `access_key_invalid`, `signature_mismatch`, `access_denied` | 자격증명 미공급·불완전·만료·거부, 키 ID·서명·권한 오류를 분리. 자동 키 변경은 하지 않음 |
+| `tls_failed`, `network_dns_failed`, `network_connection_failed`, `network_timeout` | TLS·DNS·연결·시간 초과. 인증서 검증 해제나 대상 변경으로 우회하지 않음 |
+| `bucket_not_found`, `object_not_found`, `region_mismatch`, `clock_skew`, `service_request_failed` 등 | 저장소/객체·요청 지역·시간·서비스 오류 범주. 이 분류만으로 백업 유실을 확정하지 않음 |
+| `password_rejected`, `repository_not_found/locked/integrity_failed` | restic 비밀번호·저장소 접근/잠금·검증 불일치 범주. 복원/repair/삭제는 하지 않음 |
+| `tool_failed` + `unknown` | 기존처럼 모르는 오류는 미확정으로 보존. 원문이나 임의 문자열을 추가하지 않음 |
+
+AWS CLI의 252는 구문/파라미터, 253은 환경/설정, 254는 서비스 요청 오류, 255는 범용 실패입니다. 실제 stderr의 알려진 표식이 없으면 이 종료 코드 범위까지만 분류합니다. restic도 명령별 종료 코드 의미를 별도로 사용하며 알 수 없는 종료는 실패로 둡니다. [AWS CLI 종료 코드](https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-returncodes.html), [restic 종료 코드](https://restic.readthedocs.io/en/stable/075_scripting.html#exit-codes).
+
+새 진단의 실제 값은 재실행 전에는 없습니다. **기존 첫 실행은 `api_read/tool_failed` 실패, 세부 명령·종료 코드·원인 미확정**으로 남깁니다. 검사 도구 합성 테스트 13개의 성공을 원격 검사 성공으로 표시하지 않으며 실제 workflow 재실행은 보류합니다.
 
 ## 원격 쓰기·복원 없이 검사하는 방법
 
@@ -68,7 +97,7 @@ restic --no-lock --no-cache check
 
 현재 `.github/workflows/offsite-backup.yml`에는 `init`, `backup`, `verify`, `drill`만 있습니다. `init`/`backup`은 원격 쓰기이고 `verify`/`drill`은 `scripts/offsite-backup.js`의 `restoreFiles()`를 통해 파일 복원을 수행합니다. 공통 `test:offsite` 단계도 합성 백업/복원을 실행합니다. 따라서 **어느 선택지도 이번 '새 백업·복원 없는 검사' 실행 수단으로 사용하지 않습니다.** 이름이 `verify`라는 이유로 실행하지 않습니다.
 
-최초 방법 정리 이후 이번 후속에서 별도 수동 읽기 workflow만 준비했습니다. 기존 백업 workflow와 기존 예약·Secrets·운영 설정은 변경하지 않았고 두 workflow 모두 실제 실행하지 않았습니다. 준비한 신규 workflow에는 위 1~3단계만 있으며 4단계 전체 무결성 검사는 포함하지 않습니다.
+최초 방법 정리 이후 별도 수동 읽기 workflow를 준비했고 12/30 첫 실행은 API 읽기 단계에서 실패했습니다. 기존 백업 workflow는 실행/변경하지 않았고 기존 예약·Secrets·운영 설정도 변경하지 않았습니다. 전용 workflow에는 위 1~3단계만 있으며 4단계 전체 무결성 검사는 포함하지 않습니다. 이번 진단 변경으로 재실행하지 않습니다.
 
 ## 결과 판정과 기록할 내용
 
@@ -82,4 +111,4 @@ restic --no-lock --no-cache check
 | 손상·누락·무결성 불일치 | 즉시 실패로 판정하고 원본/사본 보존. 자동 repair·삭제·재백업으로 결과를 덮어쓰지 않음 |
 | 데이터/키 노출 위험·동시 변경·검사 중단 | 즉시 중단하고 완료하지 못한 단계는 미검증으로 남김 |
 
-현재는 준비한 단계 1~3의 실제 원격 검사가 **미실행·미검증**이고 4단계는 신규 workflow 범위 밖입니다. 문서/도움말·로컬 테스트 성공을 B2 인증이나 무결성 성공으로 대체하지 않습니다. 복구 컨테이너 정지·외부 자동 예약 OFF·12/30 오전 5시 점검 제외를 계속 유지합니다.
+현재는 단계 1의 첫 시도가 **실패·원인 미확정**이고, 단계 2~3은 **미도달·미검증**, 4단계는 신규 workflow 범위 밖입니다. 진단 보완 후 재실행은 하지 않았습니다. 문서/도움말·로컬 테스트 성공을 B2 인증이나 무결성 성공으로 대체하지 않습니다. 복구 컨테이너 정지·외부 자동 예약 OFF·12/30 오전 5시 점검 제외를 계속 유지합니다.
